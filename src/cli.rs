@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::config::{ConfigInitError, ConfigInitializer};
 use crate::direnv::Direnv;
@@ -196,9 +196,9 @@ impl AgyCommand {
         let direnv = Direnv::new(repo_root);
         let is_new_workspace = workspace.ensure()?;
 
-        if is_new_workspace {
-            direnv.allow_workspace(workspace.path());
-        }
+        direnv
+            .ensure_workspace_allowed(workspace.path(), is_new_workspace)
+            .map_err(AppError::DirenvBlocked)?;
 
         let dry_run = self.dry_run;
         let workspace_name = self.workspace_name.clone();
@@ -346,6 +346,12 @@ pub enum AppError {
     Herdr(#[from] HerdrError),
     #[error("{0}")]
     Config(#[from] ConfigInitError),
+    #[error(
+        "Workspace direnv configuration in '{}' is blocked. Review it and run `direnv allow '{}'` before launching.",
+        .0.display(),
+        .0.display()
+    )]
+    DirenvBlocked(PathBuf),
     #[error("{0}")]
     Io(#[from] std::io::Error),
 }

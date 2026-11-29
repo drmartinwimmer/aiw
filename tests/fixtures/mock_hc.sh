@@ -96,7 +96,7 @@ case "$args" in
         exit 0
         ;;
     "run --json --bg --no-parent --rm --name ws-test --cwd /tmp/test --label source=aiw --label agent=agy --label workspace=ws-test "* | \
-    "run --json --bg --no-parent --rm --keep --name ws-test --cwd /tmp/test --label source=aiw --label agent=agy --label workspace=ws-test "*)
+    "run --json --bg --no-parent --keep --name ws-test --cwd /tmp/test --label source=aiw --label agent=agy --label workspace=ws-test "*)
         echo '{"address":"t12","agent":"fence","cwd":"/tmp/test","name":"ws-test","state":"live","turn":0}'
         exit 0
         ;;
@@ -105,7 +105,7 @@ case "$args" in
         exit 0
         ;;
     "run --json --bg --no-parent --rm --name my-hc-ws --cwd "*" --label source=aiw --label agent=agy --label workspace=my-hc-ws "* | \
-    "run --json --bg --no-parent --rm --keep --name my-hc-ws --cwd "*" --label source=aiw --label agent=agy --label workspace=my-hc-ws "* | \
+    "run --json --bg --no-parent --keep --name my-hc-ws --cwd "*" --label source=aiw --label agent=agy --label workspace=my-hc-ws "* | \
     "run --json --bg --no-parent --rm --name my-fenceless-hc-ws --cwd "*" --label source=aiw --label agent=agy --label workspace=my-fenceless-hc-ws "*)
         echo '{"address":"t10","agent":"fence","cwd":"/repo/.workspaces/my-hc-ws","name":"my-hc-ws","state":"live","turn":0}'
         exit 0
