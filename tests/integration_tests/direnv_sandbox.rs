@@ -223,12 +223,61 @@ fn existing_workspace_does_not_call_direnv_allow() -> TestResult {
     // Verify direnv now considers it unallowed/blocked:
     expect_that!(Direnv::is_dir_allowed(&ws_path), is_false());
 
-    // Run aiw again on the existing workspace
+    // Run aiw again on the existing workspace with a diverged, blocked .envrc:
+    // aiw must fail fast with actionable guidance instead of auto-allowing or crashing inside the sandbox.
     let out2 = run_aiw(repo_root, &["agy", "existing-ws", "--dry-run"]);
-    expect_that!(out2.status.success(), is_true());
+    expect_that!(out2.status.success(), is_false());
+    let stderr2 = String::from_utf8_lossy(&out2.stderr);
+    expect_that!(stderr2.as_ref(), contains_substring("is blocked"));
+    expect_that!(stderr2.as_ref(), contains_substring("direnv allow"));
 
-    // direnv allow must NOT have been called because this is an existing workspace!
+    // direnv allow must NOT have been called because the workspace .envrc diverges from repo root!
     expect_that!(Direnv::is_dir_allowed(&ws_path), is_false());
+    Ok(())
+}
+
+#[googletest::test]
+fn existing_workspace_auto_allows_when_envrc_matches_allowed_repo_root() -> TestResult {
+    if which::which("direnv").is_err() {
+        eprintln!(
+            "Skipping existing_workspace_auto_allows_when_envrc_matches_allowed_repo_root: direnv not found"
+        );
+        return Ok(());
+    }
+
+    let dir = tempfile::tempdir()?;
+    let repo_root = dir.path();
+    init_test_jj_repo(repo_root);
+    write_test_fence_json(repo_root);
+
+    std::fs::write(repo_root.join(".envrc"), "export ROOT_VAR=v1\n")?;
+    let status = Command::new("jj")
+        .args(["--no-pager", "commit", "-m", "initial"])
+        .current_dir(repo_root)
+        .status()?;
+    expect_that!(status.success(), is_true());
+
+    // Create workspace manually without running direnv allow on it.
+    let ws = Workspace::new(repo_root, "manual-ws")?;
+    expect_that!(ws.ensure()?, is_true());
+    let ws_path = ws.path().to_path_buf();
+    expect_that!(ws_path.join(".envrc").exists(), is_true());
+    expect_that!(Direnv::is_dir_allowed(&ws_path), is_false());
+
+    // Allow repo root so its .envrc matches the workspace's .envrc.
+    let allow_res = Command::new("direnv")
+        .args(["allow"])
+        .current_dir(repo_root)
+        .output()?;
+    expect_that!(allow_res.status.success(), is_true());
+    expect_that!(Direnv::is_dir_allowed(repo_root), is_true());
+
+    // Launching aiw on the existing workspace safely auto-allows the matching .envrc.
+    let out = run_aiw(repo_root, &["agy", "manual-ws", "--dry-run"]);
+    expect_that!(out.status.success(), is_true());
+    expect_that!(Direnv::is_dir_allowed(&ws_path), is_true());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    expect_that!(stdout.as_ref(), contains_substring("direnv exec ."));
     Ok(())
 }
 
