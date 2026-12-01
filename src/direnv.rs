@@ -1,10 +1,11 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::tools::DirenvCommand;
 
 /// Encapsulates direnv detection and authorization state for a repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Direnv {
+    repo_root: PathBuf,
     allowed: bool,
 }
 
@@ -13,7 +14,10 @@ impl Direnv {
     #[must_use]
     pub fn new(repo_root: &Path) -> Self {
         let allowed = Self::is_dir_allowed(repo_root);
-        Self { allowed }
+        Self {
+            repo_root: repo_root.to_path_buf(),
+            allowed,
+        }
     }
 
     /// Returns `true` if direnv is active and allowed for the repository root.
@@ -59,6 +63,59 @@ impl Direnv {
         if self.allowed {
             Self::allow_dir(workspace_path);
         }
+    }
+
+    fn file_bytes_match(first: &Path, second: &Path) -> bool {
+        match (std::fs::read(first), std::fs::read(second)) {
+            (Ok(bytes_a), Ok(bytes_b)) => bytes_a == bytes_b,
+            (Err(err_a), Err(err_b)) => {
+                err_a.kind() == std::io::ErrorKind::NotFound
+                    && err_b.kind() == std::io::ErrorKind::NotFound
+            }
+            _ => false,
+        }
+    }
+
+    fn matches_repo_rc_files(&self, workspace_path: &Path) -> bool {
+        Self::file_bytes_match(
+            &self.repo_root.join(".envrc"),
+            &workspace_path.join(".envrc"),
+        ) && Self::file_bytes_match(&self.repo_root.join(".env"), &workspace_path.join(".env"))
+    }
+
+    /// Ensures `direnv exec .` can run in `workspace_path` when direnv is active for the repository.
+    ///
+    /// - If direnv is not active for the repository root, or the workspace has no `.envrc`/`.env`,
+    ///   returns `Ok(())`.
+    /// - If the workspace was newly created, authorizes it via `direnv allow`.
+    /// - If the workspace already existed and its `.envrc`/`.env` is blocked, auto-allows it only
+    ///   when its rc files are byte-identical to the already-allowed repository root; otherwise
+    ///   returns `Err(workspace_path)` without calling `direnv allow`.
+    pub(crate) fn ensure_workspace_allowed(
+        &self,
+        workspace_path: &Path,
+        is_new_workspace: bool,
+    ) -> Result<(), PathBuf> {
+        if !self.allowed || !Self::has_envrc(workspace_path) {
+            return Ok(());
+        }
+
+        if is_new_workspace {
+            Self::allow_dir(workspace_path);
+        }
+
+        if Self::is_dir_allowed(workspace_path) {
+            return Ok(());
+        }
+
+        if !is_new_workspace && self.matches_repo_rc_files(workspace_path) {
+            Self::allow_dir(workspace_path);
+            if Self::is_dir_allowed(workspace_path) {
+                return Ok(());
+            }
+        }
+
+        Err(workspace_path.to_path_buf())
     }
 }
 
@@ -141,6 +198,76 @@ mod tests {
         expect_that!(allowed_direnv.is_allowed(), is_true());
         allowed_direnv.allow_workspace(&ws_dir);
         expect_that!(Direnv::is_dir_allowed(&ws_dir), is_true());
+        Ok(())
+    }
+
+    #[googletest::test]
+    fn ensure_workspace_allowed_handles_matching_and_diverged_existing_envrc() -> TestResult {
+        if which::which("direnv").is_err() {
+            return Ok(());
+        }
+        let temp_dir = tempfile::tempdir()?;
+        let repo_root = temp_dir.path().join("repo");
+        let matching_ws = temp_dir.path().join("ws-matching");
+        let diverged_ws = temp_dir.path().join("ws-diverged");
+        let extra_env_ws = temp_dir.path().join("ws-extra-env");
+        let no_rc_ws = temp_dir.path().join("ws-no-rc");
+        for dir in [
+            &repo_root,
+            &matching_ws,
+            &diverged_ws,
+            &extra_env_ws,
+            &no_rc_ws,
+        ] {
+            std::fs::create_dir_all(dir)?;
+        }
+
+        std::fs::write(repo_root.join(".envrc"), "export ROOT=1\n")?;
+        std::fs::write(matching_ws.join(".envrc"), "export ROOT=1\n")?;
+        std::fs::write(diverged_ws.join(".envrc"), "export ROOT=2\n")?;
+        std::fs::write(extra_env_ws.join(".envrc"), "export ROOT=1\n")?;
+        std::fs::write(extra_env_ws.join(".env"), "SECRET=1\n")?;
+
+        // When repo is not allowed, existing workspaces are untouched and Ok(()) is returned.
+        let unallowed = Direnv::new(&repo_root);
+        expect_that!(
+            unallowed.ensure_workspace_allowed(&matching_ws, false),
+            ok(anything())
+        );
+        expect_that!(Direnv::is_dir_allowed(&matching_ws), is_false());
+
+        // Allow repo root.
+        DirenvCommand::new().current_dir(&repo_root).allow()?;
+        let allowed = Direnv::new(&repo_root);
+        expect_that!(allowed.is_allowed(), is_true());
+
+        // Workspace without .envrc inherits repo_root and succeeds.
+        expect_that!(
+            allowed.ensure_workspace_allowed(&no_rc_ws, false),
+            ok(anything())
+        );
+
+        // Existing workspace with byte-identical .envrc is safely auto-allowed.
+        expect_that!(Direnv::is_dir_allowed(&matching_ws), is_false());
+        expect_that!(
+            allowed.ensure_workspace_allowed(&matching_ws, false),
+            ok(anything())
+        );
+        expect_that!(Direnv::is_dir_allowed(&matching_ws), is_true());
+
+        // Existing workspace with diverged .envrc is NOT auto-allowed and returns Err(path).
+        expect_that!(
+            allowed.ensure_workspace_allowed(&diverged_ws, false),
+            err(eq(&diverged_ws))
+        );
+        expect_that!(Direnv::is_dir_allowed(&diverged_ws), is_false());
+
+        // Existing workspace with matching .envrc plus an extra .env is NOT auto-allowed.
+        expect_that!(
+            allowed.ensure_workspace_allowed(&extra_env_ws, false),
+            err(eq(&extra_env_ws))
+        );
+        expect_that!(Direnv::is_dir_allowed(&extra_env_ws), is_false());
         Ok(())
     }
 }

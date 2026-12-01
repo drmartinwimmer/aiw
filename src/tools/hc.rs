@@ -37,8 +37,11 @@ enum HcSubcommand {
         terminal: String,
     },
 
-    #[command(name = "run", args = ["--json", "--bg", "--no-parent", "--rm"])]
+    #[command(name = "run", args = ["--json", "--bg", "--no-parent"])]
     Run {
+        #[arg(long)]
+        rm: bool,
+
         #[arg(long)]
         keep: bool,
 
@@ -420,6 +423,9 @@ impl Hc {
         };
 
         let stdout = self.execute_cmd(HcSubcommand::Run {
+            // Omit `--rm` for kept Herdr Desktop space tabs so non-zero exits stay
+            // inspectable in the tab instead of immediately deleting the terminal and stderr.
+            rm: !keep,
             keep,
             name,
             cwd: cwd.map(Path::to_path_buf),
@@ -521,9 +527,9 @@ impl Hc {
     ///   with agent metadata and runs `in_place` directly without shell round-tripping.
     /// - If another live terminal for `workspace_name` already exists: ensures it has a tab in
     ///   the current Herdr space when inside one, or attaches to it in headless `hc`.
-    /// - Otherwise: spawns a new independent `--rm` terminal named after `workspace_name` and
-    ///   adds it as a named tab in the Herdr space's `"herdr-app"` layout document (or attaches
-    ///   to it in headless `hc`).
+    /// - Otherwise: spawns a new independent terminal named after `workspace_name`—with `--keep`
+    ///   (and without `--rm`) as a named tab in the Herdr space's `"herdr-app"` layout document
+    ///   so non-zero exits remain inspectable, or with `--rm` and immediate attach in headless `hc`.
     pub(crate) fn run_with_in_place<F, E>(
         &self,
         workspace_name: &str,
