@@ -7,7 +7,8 @@ if [ -n "${HC_MOCK_LOG:-}" ]; then
     echo "$args" >> "$HC_MOCK_LOG"
 fi
 
-default_doc='{"spaces":[{"id":"sp1","name":"aiw","folder":"/repo","tabs":[{"id":"tb1","name":"","root":{"id":"tb1","type":"row","children":[{"id":"p1","type":"block","content":{"terminal":"t2"}}]}},{"id":"tb2","name":"desktop-tab-ws","root":{"id":"tb2","type":"row","children":[{"id":"p2","type":"block","content":{"terminal":"t6"}}]}},{"id":"tb3","name":"already-open-ws","root":{"id":"tb3","type":"row","children":[{"id":"p3","type":"block","content":{"terminal":"t11"}}]}}]}]}'
+repo="${HC_MOCK_REPO:-/repo}"
+default_doc="{\"spaces\":[{\"id\":\"sp1\",\"name\":\"aiw\",\"folder\":\"${repo}\",\"tabs\":[{\"id\":\"tb1\",\"name\":\"\",\"root\":{\"id\":\"tb1\",\"type\":\"row\",\"children\":[{\"id\":\"p1\",\"type\":\"block\",\"content\":{\"terminal\":\"t2\"}}]}},{\"id\":\"tb2\",\"name\":\"desktop-tab-ws\",\"root\":{\"id\":\"tb2\",\"type\":\"row\",\"children\":[{\"id\":\"p2\",\"type\":\"block\",\"content\":{\"terminal\":\"t6\"}}]}},{\"id\":\"tb3\",\"name\":\"already-open-ws\",\"root\":{\"id\":\"tb3\",\"type\":\"row\",\"children\":[{\"id\":\"p3\",\"type\":\"block\",\"content\":{\"terminal\":\"t11\"}}]}}]}]}"
 
 case "$args" in
     "connect")
@@ -39,31 +40,31 @@ case "$args" in
         esac
         ;;
     "get --json t1")
-        echo '{"address":"t1","argv":["zsh"],"cols":200,"created_ms":1700000000000,"cwd":"/repo","labels":{},"name":"main-shell","screen":"exact","state":"live","turn":0,"rows":60}'
+        echo "{\"address\":\"t1\",\"argv\":[\"zsh\"],\"cols\":200,\"created_ms\":1700000000000,\"cwd\":\"${repo}\",\"labels\":{},\"name\":\"main-shell\",\"screen\":\"exact\",\"state\":\"live\",\"turn\":0,\"rows\":60}"
         exit 0
         ;;
     "get --json t2")
-        echo '{"address":"t2","argv":[],"cols":200,"created_ms":1700000000000,"cwd":"/repo","labels":{"herdr.space":"sp1","herdr.tab":"tb1","where":"aiw / 1"},"name":null,"screen":"exact","state":"live","turn":0,"rows":60}'
+        echo "{\"address\":\"t2\",\"argv\":[],\"cols\":200,\"created_ms\":1700000000000,\"cwd\":\"${repo}\",\"labels\":{\"herdr.space\":\"sp1\",\"herdr.tab\":\"tb1\",\"where\":\"aiw / 1\"},\"name\":null,\"screen\":\"exact\",\"state\":\"live\",\"turn\":0,\"rows\":60}"
         exit 0
         ;;
     "get --json t3")
-        echo '{"address":"t3","argv":["zsh"],"cols":200,"created_ms":1700000000000,"cwd":"/repo/.workspaces/feature-branch","labels":{},"name":"feature-branch","screen":"exact","state":"live","turn":0,"rows":60}'
+        echo "{\"address\":\"t3\",\"argv\":[\"zsh\"],\"cols\":200,\"created_ms\":1700000000000,\"cwd\":\"${repo}/.workspaces/feature-branch\",\"labels\":{},\"name\":\"feature-branch\",\"screen\":\"exact\",\"state\":\"live\",\"turn\":0,\"rows\":60}"
         exit 0
         ;;
     "get --json t5")
-        echo '{"address":"t5","argv":["zsh"],"cols":200,"created_ms":1700000000000,"cwd":"/repo/.workspaces/ws-current","labels":{"workspace":"ws-current"},"name":"ws-current","screen":"exact","state":"live","turn":0,"rows":60}'
+        echo "{\"address\":\"t5\",\"argv\":[\"zsh\"],\"cols\":200,\"created_ms\":1700000000000,\"cwd\":\"${repo}/.workspaces/ws-current\",\"labels\":{\"workspace\":\"ws-current\"},\"name\":\"ws-current\",\"screen\":\"exact\",\"state\":\"live\",\"turn\":0,\"rows\":60}"
         exit 0
         ;;
     "get --json t6")
-        echo '{"address":"t6","argv":[],"cols":200,"created_ms":1700000000000,"cwd":"/repo/.workspaces/desktop-tab-ws","labels":{"herdr.space":"sp1","herdr.tab":"tb2","where":"aiw / desktop-tab-ws"},"name":null,"screen":"exact","state":"live","turn":0,"rows":60}'
+        echo "{\"address\":\"t6\",\"argv\":[],\"cols\":200,\"created_ms\":1700000000000,\"cwd\":\"${repo}/.workspaces/desktop-tab-ws\",\"labels\":{\"herdr.space\":\"sp1\",\"herdr.tab\":\"tb2\",\"where\":\"aiw / desktop-tab-ws\"},\"name\":null,\"screen\":\"exact\",\"state\":\"live\",\"turn\":0,\"rows\":60}"
         exit 0
         ;;
     "get --json existing-ws")
-        echo '{"address":"t9","argv":["fence"],"cols":200,"created_ms":1700000000000,"cwd":"/repo/.workspaces/existing-ws","labels":{"agent":"agy","source":"aiw","workspace":"existing-ws"},"name":"existing-ws","screen":"exact","state":"live","turn":0,"rows":60}'
+        echo "{\"address\":\"t9\",\"argv\":[\"fence\"],\"cols\":200,\"created_ms\":1700000000000,\"cwd\":\"${repo}/.workspaces/existing-ws\",\"labels\":{\"agent\":\"agy\",\"source\":\"aiw\",\"workspace\":\"existing-ws\"},\"name\":\"existing-ws\",\"screen\":\"exact\",\"state\":\"live\",\"turn\":0,\"rows\":60}"
         exit 0
         ;;
     "get --json finished-ws")
-        echo '{"address":"t4","argv":["fence"],"cols":200,"created_ms":1700000000000,"cwd":"/repo/.workspaces/finished-ws","labels":{},"name":"finished-ws","screen":"exact","state":"finished","turn":0,"rows":60}'
+        echo "{\"address\":\"t4\",\"argv\":[\"fence\"],\"cols\":200,\"created_ms\":1700000000000,\"cwd\":\"${repo}/.workspaces/finished-ws\",\"labels\":{},\"name\":\"finished-ws\",\"screen\":\"exact\",\"state\":\"finished\",\"turn\":0,\"rows\":60}"
         exit 0
         ;;
     "get --json t99" | "get --json "*)
@@ -72,11 +73,11 @@ case "$args" in
         exit 3
         ;;
     "ls --json --label workspace=existing-ws")
-        echo '{"hidden_finished":0,"terminals":[{"address":"t9","agent":"fence","cwd":"/repo/.workspaces/existing-ws","name":"existing-ws","state":"live","turn":0}]}'
+        echo "{\"hidden_finished\":0,\"terminals\":[{\"address\":\"t9\",\"agent\":\"fence\",\"cwd\":\"${repo}/.workspaces/existing-ws\",\"name\":\"existing-ws\",\"state\":\"live\",\"turn\":0}]}"
         exit 0
         ;;
     "ls --json --label workspace=already-open-ws")
-        echo '{"hidden_finished":0,"terminals":[{"address":"t11","agent":"fence","cwd":"/repo/.workspaces/already-open-ws","name":"already-open-ws","state":"live","turn":0}]}'
+        echo "{\"hidden_finished\":0,\"terminals\":[{\"address\":\"t11\",\"agent\":\"fence\",\"cwd\":\"${repo}/.workspaces/already-open-ws\",\"name\":\"already-open-ws\",\"state\":\"live\",\"turn\":0}]}"
         exit 0
         ;;
     "ls --json --label workspace="*)
