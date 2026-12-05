@@ -57,6 +57,10 @@ enum JjWorkspaceAction {
         #[arg(short = 'T')]
         template: Option<String>,
     },
+    // Explicitly anchor new workspaces to `@-` so behavior stays consistent across
+    // jj <= 0.47 and jj >= 0.48 (where `jj workspace add` changed its default to
+    // `heads(::@ & immutable())`, which resolves to an empty `root()` in local repos).
+    #[command(name = "add", args = ["-r", "@-"])]
     Add {
         path: PathBuf,
         #[arg(long)]
@@ -184,7 +188,7 @@ impl JjCommand {
         Ok(entries)
     }
 
-    /// Runs `jj workspace add <path> --name <name>`.
+    /// Runs `jj workspace add -r @- <path> --name <name>`.
     pub fn workspace_add(&self, path: &Path, name: &str) -> Result<(), JjError> {
         let output = self.exec(JjWorkspaceAction::Add {
             path: path.to_path_buf(),
