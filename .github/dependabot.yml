@@ -1,13 +1,5 @@
 version: 2
 
-multi-ecosystem-groups:
-  rust-toolchain:
-    schedule:
-      interval: "weekly"
-    commit-message:
-      prefix: "ci"
-      include: "scope"
-
 updates:
   - package-ecosystem: "cargo"
     directory: "/"
@@ -27,17 +19,29 @@ updates:
       include: "scope"
     open-pull-requests-limit: 10
 
-  - package-ecosystem: "rust-toolchain"
-    directory: "/"
-    multi-ecosystem-group: "rust-toolchain"
-    patterns:
-      - "*"
-
   - package-ecosystem: "nix"
     directory: "/"
-    multi-ecosystem-group: "rust-toolchain"
-    patterns:
-      - "*"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    groups:
+      nix-flakes:
+        patterns:
+          - "*"
     cooldown:
       exclude:
         - "*"
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: "rust-toolchain"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    open-pull-requests-limit: 5

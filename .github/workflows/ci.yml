@@ -141,8 +141,13 @@ jobs:
           if [ "$UPDATE_TYPE" = "version-update:semver-patch" ] || [ "$UPDATE_TYPE" = "version-update:semver-minor" ]; then
             SHOULD_MERGE=true
           elif echo "$UPDATED_DEPS_JSON" | jq -e '
-            map(select((.newVersion // "") | test("^[0-9a-f]{40}$") | not))
-            | length > 0 and all(.updateType == "version-update:semver-patch" or .updateType == "version-update:semver-minor")
+            length > 0 and all(
+              (.updateType == "version-update:semver-patch" or .updateType == "version-update:semver-minor")
+              or (
+                (.packageEcosystem == "nix" or .dependencyGroup == "nix-flakes" or .dependencyGroup == "rust-toolchain")
+                and ((.newVersion // "") | test("^[0-9a-f]{40}$"))
+              )
+            )
           ' > /dev/null; then
             SHOULD_MERGE=true
           fi
