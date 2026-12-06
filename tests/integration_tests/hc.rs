@@ -138,6 +138,7 @@ fn aiw_in_herdr_space_creates_kept_terminal_and_writes_named_tab_to_doc() -> Tes
         &hc_logged,
         contains_substring("run --json --bg --no-parent --keep --name my-hc-ws --cwd ")
     );
+    expect_that!(&hc_logged, contains_substring("exec \"${SHELL:-sh}\" -i"));
     expect_that!(&hc_logged, not(contains_substring("--rm")));
     expect_that!(&hc_logged, not(contains_substring("attach ")));
 
