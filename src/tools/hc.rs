@@ -354,6 +354,16 @@ impl Hc {
         }
     }
 
+    /// Wraps a command for a Herdr Desktop space tab so a non-zero exit prints the exit
+    /// status and execs an interactive shell instead of letting the terminal transition to
+    /// `finished` (which causes Herdr Desktop to close the tab and hide stderr).
+    #[must_use]
+    fn wrap_herdr_space_command(command: &str) -> String {
+        format!(
+            "{command}; aiw_status=$?; if [ \"$aiw_status\" -ne 0 ]; then printf '\\n[aiw] command exited with status %d\\n' \"$aiw_status\" >&2; exec \"${{SHELL:-sh}}\" -i; fi"
+        )
+    }
+
     fn create_terminal(
         &self,
         workspace_name: &str,
@@ -363,10 +373,15 @@ impl Hc {
         keep: bool,
     ) -> Result<String, HcError> {
         let name = self.select_terminal_name(workspace_name, cwd)?;
+        let launch_command = if keep {
+            Self::wrap_herdr_space_command(command)
+        } else {
+            command.to_string()
+        };
 
         let stdout = self.execute_cmd(HcSubcommand::Run {
-            // Omit `--rm` for kept Herdr Desktop space tabs so non-zero exits stay
-            // inspectable in the tab instead of immediately deleting the terminal and stderr.
+            // Omit `--rm` for kept Herdr Desktop space tabs so even if the fallback shell
+            // exits or fails to exec, the terminal and its stderr remain inspectable via `hc`.
             rm: !keep,
             keep,
             name,
@@ -376,7 +391,7 @@ impl Hc {
                 format!("agent={agent}"),
                 format!("workspace={workspace_name}"),
             ],
-            command: command.to_string(),
+            command: launch_command,
         })?;
         let resp: HcRunResponse = serde_json::from_str(&stdout)?;
         Ok(resp.address)
@@ -525,6 +540,14 @@ mod tests {
             binary: manifest_dir.join("tests/fixtures/mock_hc.sh"),
             terminal_id: terminal_id.to_string(),
         }
+    }
+
+    #[googletest::test]
+    fn wrap_herdr_space_command_keeps_shell_open_only_on_non_zero_exit() {
+        let wrapped = Hc::wrap_herdr_space_command("fence -- agy");
+        expect_that!(wrapped.starts_with("fence -- agy; "), is_true());
+        expect_that!(&wrapped, contains_substring("\"$aiw_status\" -ne 0"));
+        expect_that!(&wrapped, contains_substring("exec \"${SHELL:-sh}\" -i"));
     }
 
     #[googletest::test]

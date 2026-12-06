@@ -423,6 +423,7 @@ fn aiw_in_live_hc_herdr_space_preserves_failed_terminal_output() -> TestResult {
             .env_remove("HC_TERMINAL_ID")
             .env_remove("HC_TERMINAL_SOCKET")
             .env_remove("HC_SCOPE")
+            .env_remove("SHELL")
             .env("PATH", &test_path)
             .env("HC_BIN_PATH", &hc_bin)
             .env("HC_SESSION", "aiw-fail-it")
@@ -492,20 +493,20 @@ fn aiw_in_live_hc_herdr_space_preserves_failed_terminal_output() -> TestResult {
     ])
     .output();
 
-    // Poll briefly until the spawned terminal reaches `finished` state.
-    let mut inspect_res = None;
+    // Poll briefly until the failure banner appears in the kept fallback shell.
+    let mut read_res = None;
     for _ in 0..30 {
-        let out = hc_cmd(&["get", "--json", "failing-ws"]).output()?;
+        let out = hc_cmd(&["read", "failing-ws"]).output()?;
         let stdout = String::from_utf8_lossy(&out.stdout);
-        let finished = out.status.success() && stdout.contains("\"state\":\"finished\"");
-        inspect_res = Some(out);
-        if finished {
+        let ready = out.status.success() && stdout.contains("[aiw] command exited with status 1");
+        read_res = Some(out);
+        if ready {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
 
-    let read_res = hc_cmd(&["read", "failing-ws"]).output();
+    let inspect_res = hc_cmd(&["get", "--json", "failing-ws"]).output();
 
     drop(hc_cmd(&["server", "stop"]).output());
 
@@ -518,7 +519,7 @@ fn aiw_in_live_hc_herdr_space_preserves_failed_terminal_output() -> TestResult {
         String::from_utf8_lossy(&spawn_out.stderr)
     );
 
-    let inspect_out = inspect_res.ok_or("missing hc get response")?;
+    let inspect_out = inspect_res?;
     expect_that!(
         inspect_out.status.success(),
         is_true(),
@@ -526,17 +527,21 @@ fn aiw_in_live_hc_herdr_space_preserves_failed_terminal_output() -> TestResult {
         String::from_utf8_lossy(&inspect_out.stderr)
     );
     let inspect_json = String::from_utf8_lossy(&inspect_out.stdout);
-    expect_that!(&inspect_json, contains_substring("\"state\":\"finished\""));
-    expect_that!(&inspect_json, contains_substring("\"exit_code\":1"));
+    // The terminal must stay `live` in the fallback shell so Herdr Desktop does not auto-close the tab.
+    expect_that!(&inspect_json, contains_substring("\"state\":\"live\""));
     expect_that!(&inspect_json, contains_substring("\"rm\":false"));
     expect_that!(&inspect_json, contains_substring("\"keep\":true"));
 
-    let read_out = read_res?;
+    let read_out = read_res.ok_or("missing hc read response")?;
     expect_that!(read_out.status.success(), is_true());
     let screen = String::from_utf8_lossy(&read_out.stdout);
     expect_that!(
         screen.as_ref(),
         contains_substring("simulated launch failure")
+    );
+    expect_that!(
+        screen.as_ref(),
+        contains_substring("[aiw] command exited with status 1")
     );
 
     Ok(())
