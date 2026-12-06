@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.2](https://github.com/drmartinwimmer/aiw/compare/ai-workspace-v0.7.1...ai-workspace-v0.7.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* keep Herdr Desktop tabs open in a shell when launch commands fail ([#62](https://github.com/drmartinwimmer/aiw/issues/62)) ([d3f4b5c](https://github.com/drmartinwimmer/aiw/commit/d3f4b5c822dd185d6ebbeade2bb7cb029b48ca3a))
+
 ## [0.7.1](https://github.com/drmartinwimmer/aiw/compare/ai-workspace-v0.7.0...ai-workspace-v0.7.1) (2026-12-06)
 
 
