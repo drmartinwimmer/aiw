@@ -1,148 +1,10 @@
+pub use super::hc_cli::HcError;
+use super::hc_cli::{
+    HcCli, HcErrorEnvelope, HcListResponse, HcRunResponse, HcSubcommand, TerminalInfo,
+};
 use super::hc_doc::{self, HerdrAppDoc};
-use clapback::{Command, CommandError, CommandExt as _};
-use std::collections::HashMap;
+use clapback::{CommandError, CommandExt as _};
 use std::path::{Path, PathBuf};
-
-#[derive(Command, Debug)]
-#[command(ensure_user_path)]
-struct HcCli {
-    #[command(program)]
-    binary: PathBuf,
-
-    #[command(subcommand)]
-    subcommand: HcSubcommand,
-}
-
-#[derive(clapback::Subcommand, Debug)]
-enum HcSubcommand {
-    #[command(name = "get", arg = "--json")]
-    Get {
-        terminal: String,
-    },
-
-    #[command(name = "ls", arg = "--json")]
-    Ls {
-        #[arg(long)]
-        label: Vec<String>,
-    },
-
-    #[command(name = "label", arg = "--json")]
-    Label {
-        terminal: String,
-        labels: Vec<String>,
-    },
-
-    #[command(name = "keep", arg = "--json")]
-    Keep {
-        terminal: String,
-    },
-
-    #[command(name = "run", args = ["--json", "--bg", "--no-parent"])]
-    Run {
-        #[arg(long)]
-        rm: bool,
-
-        #[arg(long)]
-        keep: bool,
-
-        #[arg(long)]
-        name: Option<String>,
-
-        #[arg(long)]
-        cwd: Option<PathBuf>,
-
-        #[arg(long)]
-        label: Vec<String>,
-
-        command: String,
-    },
-
-    Attach {
-        terminal: String,
-    },
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum HcError {
-    #[error("herdr-core (hc) binary not found: {0}")]
-    BinaryNotFound(String),
-    #[error("hc command '{command}' failed (exit code {code:?}): {stderr}")]
-    CommandFailed {
-        command: String,
-        code: Option<i32>,
-        stderr: String,
-    },
-    #[error("Failed to parse hc JSON output: {0}")]
-    Json(#[from] serde_json::Error),
-    #[error("hc API returned error ({kind}): {message}")]
-    Api { kind: String, message: String },
-    #[error("I/O error while interacting with herdr-core: {0}")]
-    Io(#[from] std::io::Error),
-}
-
-impl From<CommandError> for HcError {
-    fn from(err: CommandError) -> Self {
-        match err {
-            CommandError::ProgramNotFound(name) => Self::BinaryNotFound(name),
-            CommandError::ExecutionFailed {
-                program,
-                status,
-                stdout,
-                stderr,
-            } => Self::CommandFailed {
-                command: program,
-                code: status.code(),
-                stderr: if stderr.trim().is_empty() {
-                    stdout
-                } else {
-                    stderr
-                },
-            },
-            CommandError::Io(io_err) if io_err.kind() == std::io::ErrorKind::NotFound => {
-                Self::BinaryNotFound(io_err.to_string())
-            }
-            CommandError::Io(io_err) => Self::Io(io_err),
-        }
-    }
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct TerminalInfo {
-    address: String,
-    #[serde(default)]
-    name: Option<String>,
-    state: String,
-    #[serde(default)]
-    labels: HashMap<String, String>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct HcListResponse {
-    terminals: Vec<HcListedTerminal>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct HcListedTerminal {
-    address: String,
-    state: String,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct HcRunResponse {
-    address: String,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct HcErrorEnvelope {
-    error: Option<HcErrorPayload>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct HcErrorPayload {
-    #[serde(default)]
-    kind: String,
-    message: String,
-}
 
 #[derive(Debug)]
 struct HerdrSpaceContext {
@@ -309,26 +171,93 @@ impl Hc {
         })
     }
 
+    fn normalize_path(path: &Path) -> PathBuf {
+        path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+    }
+
+    fn workspace_repo_root(workspace_path: &Path) -> Option<&Path> {
+        let workspaces_dir = workspace_path.parent()?;
+        (workspaces_dir.file_name() == Some(std::ffi::OsStr::new(".workspaces")))
+            .then(|| workspaces_dir.parent())
+            .flatten()
+    }
+
+    #[must_use]
+    fn qualified_terminal_name(workspace_name: &str, cwd: Option<&Path>) -> Option<String> {
+        let repo_name = cwd
+            .and_then(Self::workspace_repo_root)
+            .and_then(Path::file_name)
+            .and_then(std::ffi::OsStr::to_str)
+            .filter(|name| !name.is_empty())?;
+        Some(Self::terminal_name(&format!(
+            "{repo_name}-{workspace_name}"
+        )))
+    }
+
+    #[must_use]
+    fn cwd_matches_workspace(term_cwd: Option<&Path>, workspace_path: Option<&Path>) -> bool {
+        let Some(expected) = workspace_path else {
+            return true;
+        };
+        let Some(actual) = term_cwd else {
+            return false;
+        };
+        let expected_norm = Self::normalize_path(expected);
+        let actual_norm = Self::normalize_path(actual);
+        actual_norm == expected_norm || actual_norm.starts_with(&expected_norm)
+    }
+
+    #[must_use]
+    fn cwd_matches_caller_workspace(
+        term_cwd: Option<&Path>,
+        workspace_path: Option<&Path>,
+    ) -> bool {
+        let Some(expected) = workspace_path else {
+            return true;
+        };
+        let Some(actual) = term_cwd else {
+            return false;
+        };
+        let expected_norm = Self::normalize_path(expected);
+        let actual_norm = Self::normalize_path(actual);
+        if actual_norm == expected_norm || actual_norm.starts_with(&expected_norm) {
+            return true;
+        }
+        // Allow caller terminals started at the enclosing repo root (e.g. a manually named
+        // tab or `hc run --name <ws>` launched from repo root), while rejecting terminals
+        // from other repositories or sibling `.workspaces/<other>` directories.
+        let Some(repo_root) = Self::workspace_repo_root(expected) else {
+            return false;
+        };
+        let repo_norm = Self::normalize_path(repo_root);
+        let workspaces_norm = repo_norm.join(".workspaces");
+        actual_norm.starts_with(&repo_norm) && !actual_norm.starts_with(&workspaces_norm)
+    }
+
     #[must_use]
     fn is_caller_for_workspace(
         caller: Option<&TerminalInfo>,
         current_tab_name: Option<&str>,
         workspace_name: &str,
+        cwd: Option<&Path>,
     ) -> bool {
         let Some(term) = caller else {
             return false;
         };
+
+        if !Self::cwd_matches_caller_workspace(term.cwd.as_deref(), cwd) {
+            return false;
+        }
 
         if let Some(ws_label) = term.labels.get("workspace") {
             return ws_label == workspace_name;
         }
 
         let sanitized = Self::terminal_name(workspace_name);
-        if term
-            .name
-            .as_deref()
-            .is_some_and(|name| name == workspace_name || name == sanitized)
-        {
+        let qualified = Self::qualified_terminal_name(workspace_name, cwd);
+        if term.name.as_deref().is_some_and(|name| {
+            name == workspace_name || name == sanitized || qualified.as_deref() == Some(name)
+        }) {
             return true;
         }
 
@@ -338,12 +267,17 @@ impl Hc {
     fn find_live_workspace_terminal(
         &self,
         workspace_name: &str,
+        cwd: Option<&Path>,
     ) -> Result<Option<String>, HcError> {
         let stdout = self.execute_cmd(HcSubcommand::Ls {
             label: vec![format!("workspace={workspace_name}")],
         })?;
         let list_resp: HcListResponse = serde_json::from_str(&stdout)?;
-        if let Some(found) = list_resp.terminals.into_iter().find(|t| t.state == "live") {
+        if let Some(found) = list_resp
+            .terminals
+            .into_iter()
+            .find(|t| t.state == "live" && Self::cwd_matches_workspace(t.cwd.as_deref(), cwd))
+        {
             return Ok(Some(found.address));
         }
 
@@ -354,7 +288,8 @@ impl Hc {
                     && term
                         .labels
                         .get("workspace")
-                        .is_none_or(|ws| ws == workspace_name) =>
+                        .is_none_or(|ws| ws == workspace_name)
+                    && Self::cwd_matches_workspace(term.cwd.as_deref(), cwd) =>
             {
                 Ok(Some(term.address))
             }
@@ -364,20 +299,32 @@ impl Hc {
         }
     }
 
-    fn is_terminal_name_available(
-        &self,
-        candidate_name: &str,
-        workspace_name: &str,
-    ) -> Result<bool, HcError> {
+    fn is_terminal_name_available(&self, candidate_name: &str) -> Result<bool, HcError> {
         match self.get_terminal(candidate_name) {
-            Ok(term) if term.state == "live" => Ok(term
-                .labels
-                .get("workspace")
-                .is_none_or(|ws| ws == workspace_name)),
-            Ok(_) => Ok(true),
+            Ok(term) => Ok(term.state != "live"),
             Err(HcError::Api { ref kind, .. }) if kind == "not_found" => Ok(true),
             Err(err) => Err(err),
         }
+    }
+
+    fn select_terminal_name(
+        &self,
+        workspace_name: &str,
+        cwd: Option<&Path>,
+    ) -> Result<Option<String>, HcError> {
+        let candidate = Self::terminal_name(workspace_name);
+        if self.is_terminal_name_available(&candidate)? {
+            return Ok(Some(candidate));
+        }
+
+        if let Some(qualified) = Self::qualified_terminal_name(workspace_name, cwd)
+            && qualified != candidate
+            && self.is_terminal_name_available(&qualified)?
+        {
+            return Ok(Some(qualified));
+        }
+
+        Ok(None)
     }
 
     fn inform_agent(
@@ -415,12 +362,7 @@ impl Hc {
         cwd: Option<&Path>,
         keep: bool,
     ) -> Result<String, HcError> {
-        let candidate_name = Self::terminal_name(workspace_name);
-        let name = if self.is_terminal_name_available(&candidate_name, workspace_name)? {
-            Some(candidate_name)
-        } else {
-            None
-        };
+        let name = self.select_terminal_name(workspace_name, cwd)?;
 
         let stdout = self.execute_cmd(HcSubcommand::Run {
             // Omit `--rm` for kept Herdr Desktop space tabs so non-zero exits stay
@@ -546,10 +488,12 @@ impl Hc {
         let space_ctx = self.herdr_space_context(caller.as_ref());
         let current_tab_name = space_ctx.as_ref().and_then(|ctx| ctx.tab_name.as_deref());
 
-        if Self::is_caller_for_workspace(caller.as_ref(), current_tab_name, workspace_name) {
+        if Self::is_caller_for_workspace(caller.as_ref(), current_tab_name, workspace_name, cwd) {
             self.inform_agent(&self.terminal_id, workspace_name, agent)?;
             in_place()
-        } else if let Some(existing_address) = self.find_live_workspace_terminal(workspace_name)? {
+        } else if let Some(existing_address) =
+            self.find_live_workspace_terminal(workspace_name, cwd)?
+        {
             if let Some(ref ctx) = space_ctx {
                 self.place_terminal_in_herdr_space(ctx, workspace_name, &existing_address, true)?;
             } else {
@@ -617,26 +561,54 @@ mod tests {
     }
 
     #[googletest::test]
-    fn is_caller_for_workspace_checks_label_terminal_name_and_herdr_tab_name() -> TestResult {
+    fn is_caller_for_workspace_checks_label_terminal_name_herdr_tab_name_and_cwd() -> TestResult {
         let hc_by_name = mock_hc("t3");
         let caller_t3 = hc_by_name.get_terminal("t3")?;
         expect_that!(
-            Hc::is_caller_for_workspace(Some(&caller_t3), None, "feature-branch"),
+            Hc::is_caller_for_workspace(
+                Some(&caller_t3),
+                None,
+                "feature-branch",
+                Some(Path::new("/repo/.workspaces/feature-branch"))
+            ),
             is_true()
         );
         expect_that!(
-            Hc::is_caller_for_workspace(Some(&caller_t3), None, "different-branch"),
+            Hc::is_caller_for_workspace(
+                Some(&caller_t3),
+                None,
+                "feature-branch",
+                Some(Path::new("/other-repo/.workspaces/feature-branch"))
+            ),
+            is_false()
+        );
+        expect_that!(
+            Hc::is_caller_for_workspace(Some(&caller_t3), None, "different-branch", None),
             is_false()
         );
 
         let hc_by_label = mock_hc("t5");
         let caller_t5 = hc_by_label.get_terminal("t5")?;
         expect_that!(
-            Hc::is_caller_for_workspace(Some(&caller_t5), Some("renamed-tab"), "ws-current"),
+            Hc::is_caller_for_workspace(
+                Some(&caller_t5),
+                Some("renamed-tab"),
+                "ws-current",
+                Some(Path::new("/repo/.workspaces/ws-current"))
+            ),
             is_true()
         );
         expect_that!(
-            Hc::is_caller_for_workspace(Some(&caller_t5), Some("renamed-tab"), "renamed-tab"),
+            Hc::is_caller_for_workspace(
+                Some(&caller_t5),
+                Some("renamed-tab"),
+                "ws-current",
+                Some(Path::new("/other-repo/.workspaces/ws-current"))
+            ),
+            is_false()
+        );
+        expect_that!(
+            Hc::is_caller_for_workspace(Some(&caller_t5), Some("renamed-tab"), "renamed-tab", None),
             is_false()
         );
 
@@ -650,11 +622,55 @@ mod tests {
                 Hc::is_caller_for_workspace(
                     Some(&caller_t6),
                     ctx.tab_name.as_deref(),
-                    "desktop-tab-ws"
+                    "desktop-tab-ws",
+                    Some(Path::new("/repo/.workspaces/desktop-tab-ws"))
                 ),
                 is_true()
             );
+            expect_that!(
+                Hc::is_caller_for_workspace(
+                    Some(&caller_t6),
+                    ctx.tab_name.as_deref(),
+                    "desktop-tab-ws",
+                    Some(Path::new("/other-repo/.workspaces/desktop-tab-ws"))
+                ),
+                is_false()
+            );
         }
+        Ok(())
+    }
+
+    #[googletest::test]
+    fn find_live_workspace_terminal_and_name_selection_ignore_other_repositories() -> TestResult {
+        let hc = mock_hc("t2");
+
+        // Same repo matches existing live terminal `t9`.
+        expect_that!(
+            hc.find_live_workspace_terminal(
+                "existing-ws",
+                Some(Path::new("/repo/.workspaces/existing-ws"))
+            )?,
+            some(eq("t9"))
+        );
+
+        // Different repo with the same workspace name must NOT match `t9`.
+        expect_that!(
+            hc.find_live_workspace_terminal(
+                "existing-ws",
+                Some(Path::new("/other-repo/.workspaces/existing-ws"))
+            )?,
+            none()
+        );
+
+        // Because `existing-ws` is already owned by live terminal `t9`, name selection
+        // must fall back to the repo-qualified name `other-repo-existing-ws`.
+        expect_that!(
+            hc.select_terminal_name(
+                "existing-ws",
+                Some(Path::new("/other-repo/.workspaces/existing-ws"))
+            )?,
+            some(eq("other-repo-existing-ws"))
+        );
         Ok(())
     }
 
