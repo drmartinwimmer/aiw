@@ -1,13 +1,17 @@
-use super::common::{
-    can_run_fence, init_test_jj_repo, run_aiw, run_aiw_with_env, write_test_fence_json,
-};
-use aiw::{Direnv, SandboxBuilder, Workspace};
+#[cfg(feature = "fence-sandbox-tests")]
+use super::common::can_run_fence;
+use super::common::{init_test_jj_repo, run_aiw, run_aiw_with_env, write_test_fence_json};
+#[cfg(feature = "fence-sandbox-tests")]
+use aiw::SandboxBuilder;
+use aiw::{Direnv, Workspace};
 use googletest::prelude::*;
+#[cfg(feature = "fence-sandbox-tests")]
 use std::path::Path;
 use std::process::Command;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+#[cfg(feature = "fence-sandbox-tests")]
 #[googletest::test]
 fn sandbox_command_runs_in_correct_working_directory_and_loads_direnv() -> TestResult {
     if !can_run_fence() || which::which("direnv").is_err() {
