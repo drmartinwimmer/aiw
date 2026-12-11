@@ -106,14 +106,45 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v23
 
-      - name: Cache Nix builds
-        uses: DeterminateSystems/magic-nix-cache-action@v15
-
       - name: Check Nix flake
         run: nix flake check
 
       - name: Build Nix package
         run: nix build
+
+      - name: Install direnv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y direnv
+
+      - name: Verify direnv devShell loading
+        run: |
+          verify_devshell() {
+            local dir="$1"
+            direnv allow "$dir"
+            direnv exec "$dir" bash -euo pipefail -c '
+              test -n "${IN_NIX_SHELL:-}"
+              expected_rust="$(sed -nE "s/^channel[[:space:]]*=[[:space:]]*\"([^\"]+)\".*/\1/p" rust-toolchain.toml)"
+              test -n "$expected_rust"
+              for tool in cargo rustc cargo-audit; do
+                tool_path="$(command -v "$tool")"
+                echo "$tool -> $tool_path"
+                case "$tool_path" in
+                  /nix/store/*) ;;
+                  *) echo "ERROR: $tool did not resolve from /nix/store: $tool_path" >&2; exit 1 ;;
+                esac
+              done
+              rustc --version | grep -F "$expected_rust"
+            '
+          }
+
+          verify_devshell "."
+
+          ws_dir=".workspaces/ci-direnv-check"
+          trap 'rm -rf "$ws_dir"' EXIT
+          mkdir -p "$ws_dir"
+          cp .envrc flake.nix flake.lock rust-toolchain.toml "$ws_dir/"
+          verify_devshell "$ws_dir"
 
   auto-merge:
     name: Dependabot Auto-Merge
