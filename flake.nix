@@ -32,13 +32,20 @@
           src = ./.;
           cargoLock.lockFile = ./Cargo.lock;
           nativeCheckInputs = [
+            pkgs.direnv
+            pkgs.fence
             pkgs.git
             pkgs.jujutsu
-            pkgs.fence
-            pkgs.bubblewrap
           ];
+          # Nested user-namespace sandboxing (fence/bubblewrap) is unavailable inside the
+          # Nix build sandbox; disable the `fence-sandbox-tests` feature during checkPhase
+          # while keeping all other unit and integration tests (including non-sandbox
+          # direnv tests) enabled.
+          checkNoDefaultFeatures = true;
           preCheck = ''
             export HOME=$(mktemp -d)
+            export XDG_DATA_HOME="$HOME/.local/share"
+            export XDG_CONFIG_HOME="$HOME/.config"
             mkdir -p $HOME/bin
             cat << 'EOF' > $HOME/bin/agy
             #!/bin/sh

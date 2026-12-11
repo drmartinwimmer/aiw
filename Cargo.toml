@@ -22,6 +22,10 @@ path = "src/lib.rs"
 name = "aiw"
 path = "src/main.rs"
 
+[features]
+default = ["fence-sandbox-tests"]
+fence-sandbox-tests = []
+
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
 clap_complete = { version = "4.6", features = ["unstable-dynamic"] }
