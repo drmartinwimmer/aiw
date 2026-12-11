@@ -2,8 +2,11 @@
   description = "Rust development environment";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
-    rust-overlay.url = "github:oxalica/rust-overlay";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     flake-utils.url = "github:numtide/flake-utils";
   };
 
@@ -63,17 +66,36 @@
             $out/bin/aiw completion fish > $out/share/fish/vendor_completions.d/aiw.fish
           '';
         };
+        devShell = pkgs.mkShell {
+          buildInputs = [
+            toolchain
+            pkgs.cargo-audit
+          ];
+        };
+        envrcCheck =
+          pkgs.runCommand "check-envrc"
+            {
+              nativeBuildInputs = [
+                pkgs.shellcheck
+                toolchain
+              ];
+            }
+            ''
+              shellcheck -s bash -e SC2148 ${./.envrc}
+              expected_rust="$(sed -nE 's/^channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' ${./rust-toolchain.toml})"
+              test -n "$expected_rust"
+              rustc --version | grep -F "$expected_rust"
+              touch "$out"
+            '';
       in
       {
         # Development shell
-        devShells.default =
-          with pkgs;
-          mkShell {
-            buildInputs = [
-              toolchain
-              (cargo-audit.override { inherit rustPlatform; })
-            ];
-          };
+        devShells.default = devShell;
+
+        checks = {
+          inherit devShell;
+          envrc = envrcCheck;
+        };
 
         packages = {
           default = aiwPackage;
