@@ -1,6 +1,11 @@
-use super::common::{can_run_fence, init_test_jj_repo, run_aiw, write_test_fence_json};
-use aiw::{Direnv, SandboxBuilder, Workspace};
+#[cfg(feature = "fence-sandbox-tests")]
+use super::common::can_run_fence;
+use super::common::{init_test_jj_repo, run_aiw, write_test_fence_json};
+use aiw::Direnv;
+#[cfg(feature = "fence-sandbox-tests")]
+use aiw::{SandboxBuilder, Workspace};
 use googletest::prelude::*;
+#[cfg(feature = "fence-sandbox-tests")]
 use std::path::Path;
 use std::process::Command;
 
@@ -84,6 +89,7 @@ fn missing_jj_repository_fails_with_clear_error() -> TestResult {
     Ok(())
 }
 
+#[cfg(feature = "fence-sandbox-tests")]
 #[googletest::test]
 fn live_fence_execution_in_temp_workspace_runs_and_verifies_containment() -> TestResult {
     if !can_run_fence() || which::which("agy").is_err() {
@@ -110,6 +116,7 @@ fn live_fence_execution_in_temp_workspace_runs_and_verifies_containment() -> Tes
     Ok(())
 }
 
+#[cfg(feature = "fence-sandbox-tests")]
 #[googletest::test]
 fn jj_commands_in_fence_sandbox_execute_successfully_and_persist_commits() -> TestResult {
     if !can_run_fence() || which::which("jj").is_err() {
@@ -182,6 +189,7 @@ fn jj_commands_in_fence_sandbox_execute_successfully_and_persist_commits() -> Te
     Ok(())
 }
 
+#[cfg(feature = "fence-sandbox-tests")]
 #[googletest::test]
 fn fence_sandbox_blocks_writes_to_vcs_config_and_info_files() -> TestResult {
     if !can_run_fence() || which::which("jj").is_err() {

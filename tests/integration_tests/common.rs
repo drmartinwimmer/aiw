@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::process::{Command, Output};
 
+#[cfg(feature = "fence-sandbox-tests")]
 #[must_use]
 pub fn can_run_fence() -> bool {
     // Nested container/LSM sandboxing inside the Nix daemon build sandbox
