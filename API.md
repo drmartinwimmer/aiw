@@ -14,7 +14,7 @@
 
 ### Enums
 
-- `pub enum AppError { Workspace(WorkspaceError), Sandbox(SandboxError), Hc(HcError), Herdr(HerdrError), Config(ConfigInitError), DirenvBlocked(PathBuf), Io(std :: io :: Error) }`
+- `pub enum AppError { Workspace(WorkspaceError), Sandbox(SandboxError), Hc(HcError), Herdr(HerdrError), Config(ConfigInitError), DirenvBlocked(PathBuf), YoloRequiresFence, Io(std :: io :: Error) }`
 - `pub enum ConfigInitError { AlreadyExists(PathBuf), UserConfigPathNotFound, Io(std :: io :: Error) }`
 - `pub enum SandboxError { FenceNotFound, InvalidArgOrder(String), ExecutionFailed(ExitStatus), Io(std :: io :: Error) }`
 - `pub enum WorkspaceError { NotInRepo, NotInJjRepo, NotInGitRepo, JjCommandFailed(String), GitCommandFailed(String), InvalidWorkspaceName(String), Io(std :: io :: Error) }`
@@ -51,9 +51,10 @@
 
 AI Workspace Launcher
 
-| Flag / Argument | Type | Required | Default | Description                                                   |
-| --------------- | ---- | -------- | ------- | ------------------------------------------------------------- |
-| `--fence`       | `-`  | No       | `true`  | Run agent inside a Fence sandbox with permissive mode enabled |
+| Flag / Argument | Type | Required | Default | Description                                                                                    |
+| --------------- | ---- | -------- | ------- | ---------------------------------------------------------------------------------------------- |
+| `--fence`       | `-`  | No       | `true`  | Run agent inside a Fence sandbox                                                               |
+| `--yolo`        | `-`  | No       | `-`     | Launch agent in permissive (yolo) mode (--dangerously-skip-permissions); requires --fence=true |
 
 **Subcommands:**
 

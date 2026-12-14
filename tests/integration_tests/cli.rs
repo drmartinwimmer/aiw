@@ -307,6 +307,7 @@ fn dynamic_completion_for_agy_in_git_repo_completes_workspaces() -> TestResult {
     expect_that!(stdout.as_ref(), contains_substring("git-feat2\n"));
     expect_that!(stdout.as_ref(), contains_substring("--dry-run\n"));
     expect_that!(stdout.as_ref(), contains_substring("--fence\n"));
+    expect_that!(stdout.as_ref(), contains_substring("--yolo\n"));
     Ok(())
 }
 
@@ -401,6 +402,100 @@ fn fence_false_executes_agent_directly_in_workspace_without_permissive_flag() ->
     expect_that!(
         stdout.as_ref(),
         not(contains_substring("--dangerously-skip-permissions"))
+    );
+    expect_that!(stdout.as_ref(), not(contains_substring("--mode")));
+    Ok(())
+}
+
+#[googletest::test]
+fn default_fenced_dry_run_uses_auto_mode_and_omits_yolo_flag() -> TestResult {
+    let temp_dir = tempfile::tempdir()?;
+    let repo_root = temp_dir.path();
+    init_test_jj_repo(repo_root);
+    write_test_fence_json(repo_root);
+
+    let out = run_aiw(repo_root, &["agy", "auto-mode-ws", "--dry-run"]);
+    expect_that!(out.status.success(), is_true());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    expect_that!(stdout.as_ref(), contains_substring("agy --mode auto"));
+    expect_that!(
+        stdout.as_ref(),
+        not(contains_substring("--dangerously-skip-permissions"))
+    );
+
+    let out_custom_mode = run_aiw(
+        repo_root,
+        &["agy", "auto-mode-ws", "--dry-run", "--", "--mode", "plan"],
+    );
+    expect_that!(out_custom_mode.status.success(), is_true());
+    let custom_stdout = String::from_utf8_lossy(&out_custom_mode.stdout);
+    expect_that!(
+        custom_stdout.as_ref(),
+        contains_substring("agy --mode plan")
+    );
+    expect_that!(
+        custom_stdout.as_ref(),
+        not(contains_substring("--mode auto"))
+    );
+    Ok(())
+}
+
+#[googletest::test]
+fn yolo_flag_enables_permissive_mode_inside_fence() -> TestResult {
+    let temp_dir = tempfile::tempdir()?;
+    let repo_root = temp_dir.path();
+    init_test_jj_repo(repo_root);
+    write_test_fence_json(repo_root);
+
+    let out_before = run_aiw(repo_root, &["--yolo", "agy", "yolo-ws", "--dry-run"]);
+    expect_that!(out_before.status.success(), is_true());
+    let stdout_before = String::from_utf8_lossy(&out_before.stdout);
+    expect_that!(
+        stdout_before.as_ref(),
+        contains_substring("agy --dangerously-skip-permissions")
+    );
+    expect_that!(stdout_before.as_ref(), not(contains_substring("--mode")));
+
+    let out_after = run_aiw(repo_root, &["agy", "yolo-ws", "--yolo", "--dry-run"]);
+    expect_that!(out_after.status.success(), is_true());
+    let stdout_after = String::from_utf8_lossy(&out_after.stdout);
+    expect_that!(
+        stdout_after.as_ref(),
+        contains_substring("agy --dangerously-skip-permissions")
+    );
+    expect_that!(stdout_after.as_ref(), not(contains_substring("--mode")));
+    Ok(())
+}
+
+#[googletest::test]
+fn yolo_with_fence_false_fails_without_creating_workspace() -> TestResult {
+    let temp_dir = tempfile::tempdir()?;
+    let repo_root = temp_dir.path();
+    init_test_jj_repo(repo_root);
+    write_test_fence_json(repo_root);
+
+    let out = run_aiw(
+        repo_root,
+        &[
+            "--fence=false",
+            "--yolo",
+            "agy",
+            "blocked-yolo-ws",
+            "--dry-run",
+        ],
+    );
+    expect_that!(out.status.success(), is_false());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    expect_that!(
+        stderr.as_ref(),
+        contains_substring("`--yolo` requires Fence sandbox containment")
+    );
+    expect_that!(
+        repo_root
+            .join(".workspaces")
+            .join("blocked-yolo-ws")
+            .exists(),
+        is_false()
     );
     Ok(())
 }

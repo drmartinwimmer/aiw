@@ -49,10 +49,11 @@ Every `aiw`-managed workspace corresponds to a VCS working copy located at:
 
 ### Execution Modes
 
-`aiw` supports two launch modes controlled by the global `--fence <bool>` flag (default: `true`):
+`aiw` supports three launch modes controlled by the global `--fence <bool>` flag (default: `true`) and the global `--yolo` flag (default: `false`):
 
-1. **Sandboxed autonomous mode (`--fence=true`, default)**: Executes the agent inside Fence using a trusted policy and enables the agent's permissive execution mode (`--dangerously-skip-permissions`).
-2. **Unsandboxed interactive mode (`--fence=false`)**: Provisions the isolated VCS workspace and environment as usual, but executes the agent directly on the host without Fence and **without** auto-enabling permissive execution mode.
+1. **Sandboxed auto mode (`--fence=true`, default)**: Executes the agent inside Fence using a trusted policy and launches `agy` with `--mode auto` (unless the caller supplies `--mode` or `--dangerously-skip-permissions` in extra arguments).
+2. **Sandboxed yolo mode (`--fence=true --yolo`)**: Executes the agent inside Fence and enables the agent's permissive execution mode (`--dangerously-skip-permissions`). Yolo mode is deprecated as the default and requires explicit opt-in.
+3. **Unsandboxed interactive mode (`--fence=false`)**: Provisions the isolated VCS workspace and environment as usual, but executes the agent directly on the host without Fence and **without** auto-enabling `--mode auto` or `--dangerously-skip-permissions`. Combining `--yolo` with `--fence=false` is rejected.
 
 ### Two-Layer Sandbox Policy
 
@@ -87,7 +88,7 @@ All changes to `aiw` must uphold the following invariants.
 
 1. **Default-deny baseline policy**: Sandboxed launches must always apply a Fence policy built on `defaultDenyRead: true` and `allowGitConfig: false`. When no project or system policy exists, `aiw` bootstraps the embedded hardened user template rather than launching Fence unconstrained.
 2. **Trusted policy origin**: Fence settings are resolved exclusively from trusted locations outside the agent-writable workspace — explicit override, repository root (`fence.jsonc` / `fence.json`), user config, or system data directories — **never** from inside `.workspaces/<name>`.
-3. **Coupled autonomy and containment**: `--dangerously-skip-permissions` is automatically injected **only** when `--fence=true`. Disabling Fence (`--fence=false`) must omit `--dangerously-skip-permissions` unless the caller explicitly forwards it after `--`.
+3. **Defense-in-depth default and containment-gated yolo mode**: Sandboxed launches default to `--mode auto` (unless overridden via extra arguments). `--dangerously-skip-permissions` is injected **only** when both `--fence=true` and `--yolo` are set. Combining `--yolo` with `--fence=false` fails fast with an error, and disabling Fence (`--fence=false`) omits both `--mode auto` and `--dangerously-skip-permissions` unless the caller explicitly forwards them after `--`.
 4. **Host multiplexer and escape isolation**: Before spawning `fence`, `aiw` strips host terminal multiplexer environment variables (`HC_*`, `HERDR_*`, `TMUX*`, `ZELLIJ*`, `KITTY_LISTEN_ON`, `WEZTERM_UNIX_SOCKET`) and blocks multiplexer and privilege-escalation binaries in the default policy.
 5. **Persistence and VCS tampering prevention**: The default sandbox policy write-protects `.envrc`, `.env*`, `fence.json`, `fence.jsonc`, and VCS execution/configuration surfaces (`.git/{hooks,config,config.worktree,info}`, `.jj/repo/config.toml`, `.jj/workspace-config.toml`, `.jj/repo/store/git/{hooks,config,config.worktree,info}`) at both the workspace and repository root.
 6. **Clean VCS working trees**: Sandboxed runs receive a dedicated `TMPDIR` outside both the workspace and enclosing repository so Fence runtime artifacts (e.g., seccomp filters, sockets) are never captured by `jj` or `git`.
@@ -135,7 +136,8 @@ Major architectural and security trade-offs are documented individually in [`dec
 
 - [0001: Fence Sandbox and Standalone Default-Deny Policy](decisions/0001-fence-sandbox-and-standalone-policy.md)
 - [0002: VCS Workspace Isolation and Auto-Detection](decisions/0002-vcs-workspace-isolation-and-detection.md)
-- [0003: Coupling Permissive Agent Mode to Sandbox Enforcement](decisions/0003-coupled-fence-and-permissive-agent-mode.md)
+- [0003: Coupling Permissive Agent Mode to Sandbox Enforcement](decisions/0003-coupled-fence-and-permissive-agent-mode.md) _(superseded by 0007)_
 - [0004: Trust-Preserving `direnv` Propagation](decisions/0004-trust-preserving-direnv-propagation.md)
 - [0005: Terminal Multiplexer Integration via `herdr-core` and `Herdr`](decisions/0005-multiplexer-integration-and-hc-layout-sync.md)
 - [0006: Declarative External Tool Boundaries and Minimal Public API](decisions/0006-external-tool-invocation-and-minimal-public-api.md)
+- [0007: Auto Mode as Default and Opt-In Yolo Mode](decisions/0007-auto-mode-default-and-opt-in-yolo.md)

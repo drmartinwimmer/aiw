@@ -21,10 +21,10 @@ fn workspace_creation_and_dry_run_in_real_git_repo_succeeds() -> TestResult {
     let stdout = String::from_utf8_lossy(&output.stdout);
     expect_that!(stdout.as_ref(), starts_with("fence "));
     expect_that!(stdout.as_ref(), contains_substring("--settings"));
-    expect_that!(stdout.as_ref(), contains_substring("agy"));
+    expect_that!(stdout.as_ref(), contains_substring("agy --mode auto"));
     expect_that!(
         stdout.as_ref(),
-        contains_substring("--dangerously-skip-permissions")
+        not(contains_substring("--dangerously-skip-permissions"))
     );
 
     let wt_list = Command::new("git")

@@ -1,6 +1,6 @@
 # 0003: Coupling Permissive Agent Mode to Sandbox Enforcement
 
-- **Status**: Accepted
+- **Status**: Superseded by [0007](0007-auto-mode-default-and-opt-in-yolo.md)
 
 ## Context
 
