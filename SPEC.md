@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-**AI Workspace (`aiw`)** is an opinionated launcher for running autonomous AI coding agents (currently Google Antigravity / `agy`) inside isolated version-control workspaces backed by OS-level sandbox containment, trust-preserving environment loading, and optional terminal multiplexer integration.
+**AI Workspace (`aiw`)** is an opinionated launcher for running autonomous AI coding agents (Google Antigravity / `agy` and Claude Code / `claude`) inside isolated version-control workspaces backed by OS-level sandbox containment, trust-preserving environment loading, and optional terminal multiplexer integration.
 
 `aiw` exists to resolve the tension between **agent autonomy** and **host safety**:
 
@@ -18,7 +18,7 @@
 
 ### Goals
 
-- **Zero-friction, safe-by-default launches**: Running `aiw agy <workspace>` should provision or resume an isolated workspace, load project tooling, apply a hardened sandbox policy, and launch the agent with a single command.
+- **Zero-friction, safe-by-default launches**: Running `aiw agy <workspace>` or `aiw claude <workspace>` should provision or resume an isolated workspace, load project tooling, apply a hardened sandbox policy, and launch the agent with a single command.
 - **OS-level containment for autonomous execution**: Autonomous/permissive agent flags are backed by kernel-enforced filesystem, command, and network boundaries rather than prompt-level trust.
 - **First-class Jujutsu and Git support**: Automatically detect the repository's VCS and manage isolated workspaces uniformly under a predictable directory convention.
 - **Trust-preserving environment propagation**: Integrate with `direnv` so workspaces inherit project environments automatically without silently trusting modified or untrusted environment scripts.
@@ -51,9 +51,9 @@ Every `aiw`-managed workspace corresponds to a VCS working copy located at:
 
 `aiw` supports three launch modes controlled by the global `--fence <bool>` flag (default: `true`) and the global `--yolo` flag (default: `false`):
 
-1. **Sandboxed auto mode (`--fence=true`, default)**: Executes the agent inside Fence using a trusted policy and launches `agy` with `--mode auto` (unless the caller supplies `--mode` or `--dangerously-skip-permissions` in extra arguments).
+1. **Sandboxed auto mode (`--fence=true`, default)**: Executes the agent inside Fence using a trusted policy and launches the agent in auto mode (`agy --mode auto` / `claude --permission-mode auto`), unless the caller supplies an explicit mode flag (`--mode` for `agy`, `--permission-mode` for `claude`) or `--dangerously-skip-permissions` in extra arguments.
 2. **Sandboxed yolo mode (`--fence=true --yolo`)**: Executes the agent inside Fence and enables the agent's permissive execution mode (`--dangerously-skip-permissions`). Yolo mode is deprecated as the default and requires explicit opt-in.
-3. **Unsandboxed interactive mode (`--fence=false`)**: Provisions the isolated VCS workspace and environment as usual, but executes the agent directly on the host without Fence and **without** auto-enabling `--mode auto` or `--dangerously-skip-permissions`. Combining `--yolo` with `--fence=false` is rejected.
+3. **Unsandboxed interactive mode (`--fence=false`)**: Provisions the isolated VCS workspace and environment as usual, but executes the agent directly on the host without Fence and **without** auto-enabling auto mode (`--mode auto` / `--permission-mode auto`) or `--dangerously-skip-permissions`. Combining `--yolo` with `--fence=false` is rejected.
 
 ### Two-Layer Sandbox Policy
 
@@ -64,7 +64,7 @@ Fence policies follow a two-layer configuration model:
 
 ### CLI & Library Surface
 
-The CLI exposes workspace lifecycle and configuration commands (`agy`, `list`/`ls`, `forget`, `config init`, `completion`) alongside a minimal Rust library crate (`ai-workspace` / `aiw`) whose public API and CLI schema are tracked in [API.md](API.md).
+The CLI exposes workspace lifecycle and configuration commands (`agy`, `claude`, `list`/`ls`, `forget`, `config init`, `completion`) alongside a minimal Rust library crate (`ai-workspace` / `aiw`) whose public API and CLI schema are tracked in [API.md](API.md).
 
 ---
 
@@ -88,7 +88,7 @@ All changes to `aiw` must uphold the following invariants.
 
 1. **Default-deny baseline policy**: Sandboxed launches must always apply a Fence policy built on `defaultDenyRead: true` and `allowGitConfig: false`. When no project or system policy exists, `aiw` bootstraps the embedded hardened user template rather than launching Fence unconstrained.
 2. **Trusted policy origin**: Fence settings are resolved exclusively from trusted locations outside the agent-writable workspace — explicit override, repository root (`fence.jsonc` / `fence.json`), user config, or system data directories — **never** from inside `.workspaces/<name>`.
-3. **Defense-in-depth default and containment-gated yolo mode**: Sandboxed launches default to `--mode auto` (unless overridden via extra arguments). `--dangerously-skip-permissions` is injected **only** when both `--fence=true` and `--yolo` are set. Combining `--yolo` with `--fence=false` fails fast with an error, and disabling Fence (`--fence=false`) omits both `--mode auto` and `--dangerously-skip-permissions` unless the caller explicitly forwards them after `--`.
+3. **Defense-in-depth default and containment-gated yolo mode**: Sandboxed launches default to agent auto mode (`--mode auto` for `agy`, `--permission-mode auto` for `claude`) unless overridden via extra arguments. `--dangerously-skip-permissions` is injected **only** when both `--fence=true` and `--yolo` are set. Combining `--yolo` with `--fence=false` fails fast with an error, and disabling Fence (`--fence=false`) omits both auto mode and `--dangerously-skip-permissions` unless the caller explicitly forwards them after `--`.
 4. **Host multiplexer and escape isolation**: Before spawning `fence`, `aiw` strips host terminal multiplexer environment variables (`HC_*`, `HERDR_*`, `TMUX*`, `ZELLIJ*`, `KITTY_LISTEN_ON`, `WEZTERM_UNIX_SOCKET`) and blocks multiplexer and privilege-escalation binaries in the default policy.
 5. **Persistence and VCS tampering prevention**: The default sandbox policy write-protects `.envrc`, `.env*`, `fence.json`, `fence.jsonc`, and VCS execution/configuration surfaces (`.git/{hooks,config,config.worktree,info}`, `.jj/repo/config.toml`, `.jj/workspace-config.toml`, `.jj/repo/store/git/{hooks,config,config.worktree,info}`) at both the workspace and repository root.
 6. **Clean VCS working trees**: Sandboxed runs receive a dedicated `TMPDIR` outside both the workspace and enclosing repository so Fence runtime artifacts (e.g., seccomp filters, sockets) are never captured by `jj` or `git`.

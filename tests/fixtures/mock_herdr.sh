@@ -41,14 +41,16 @@ case "$*" in
     "pane report-agent --source aiw --agent agy --state working w1:p99" | \
     "pane report-agent --source aiw --agent agy --state working w1:p12" | \
     "pane report-agent --source aiw --agent agy --state working w1:p5" | \
-    "pane report-agent --source aiw --agent agy --state working w1:p10")
+    "pane report-agent --source aiw --agent agy --state working w1:p10" | \
+    "pane report-agent --source aiw --agent claude --state working w1:p10")
         echo '{"id":"cli:pane:report_agent","result":{"type":"ok"}}'
         exit 0
         ;;
     "pane run w1:p55 echo hello world" | \
     "pane run w1:p12 fence -- echo 1; exit" | \
     "pane run w1:p10 agy; exit" | \
-    "pane run w1:p10 fence "*"agy --mode auto; exit")
+    "pane run w1:p10 fence "*"agy --mode auto; exit" | \
+    "pane run w1:p10 fence "*"claude --permission-mode auto; exit")
         echo '{"id":"cli:pane:run","result":{"type":"ok"}}'
         exit 0
         ;;

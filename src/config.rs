@@ -125,6 +125,25 @@ mod tests {
             DEFAULT_AIW_TEMPLATE,
             contains_substring("\"generativelanguage.googleapis.com\"")
         );
+        expect_that!(
+            DEFAULT_AIW_TEMPLATE,
+            contains_substring("\"api.anthropic.com\"")
+        );
+        expect_that!(
+            DEFAULT_AIW_TEMPLATE,
+            contains_substring("\"platform.claude.com\"")
+        );
+        expect_that!(DEFAULT_AIW_TEMPLATE, contains_substring("\"claude.ai\""));
+        expect_that!(DEFAULT_AIW_TEMPLATE, contains_substring("\"~/.claude\""));
+        expect_that!(
+            DEFAULT_AIW_TEMPLATE,
+            contains_substring("\"~/.claude.json\"")
+        );
+        expect_that!(DEFAULT_AIW_TEMPLATE, contains_substring("\"~/.claude*\""));
+        expect_that!(
+            DEFAULT_AIW_TEMPLATE,
+            contains_substring("\"~/.local/share/claude\"")
+        );
         for protected_vcs_path in [
             "\"../../.git/config\"",
             "\"../../.git/config.worktree\"",

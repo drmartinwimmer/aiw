@@ -499,3 +499,161 @@ fn yolo_with_fence_false_fails_without_creating_workspace() -> TestResult {
     );
     Ok(())
 }
+
+#[googletest::test]
+fn run_claude_fenced_dry_run_uses_auto_permission_mode_and_respects_overrides() -> TestResult {
+    let temp_dir = tempfile::tempdir()?;
+    let repo_root = temp_dir.path();
+    init_test_jj_repo(repo_root);
+    write_test_fence_json(repo_root);
+
+    let out = run_aiw(repo_root, &["claude", "claude-ws", "--dry-run"]);
+    expect_that!(out.status.success(), is_true());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    expect_that!(
+        stdout.as_ref(),
+        contains_substring("claude --permission-mode auto")
+    );
+    expect_that!(
+        stdout.as_ref(),
+        not(contains_substring("--dangerously-skip-permissions"))
+    );
+
+    let out_custom = run_aiw(
+        repo_root,
+        &[
+            "claude",
+            "claude-ws",
+            "--dry-run",
+            "--",
+            "--permission-mode",
+            "plan",
+        ],
+    );
+    expect_that!(out_custom.status.success(), is_true());
+    let custom_stdout = String::from_utf8_lossy(&out_custom.stdout);
+    expect_that!(
+        custom_stdout.as_ref(),
+        contains_substring("claude --permission-mode plan")
+    );
+    expect_that!(
+        custom_stdout.as_ref(),
+        not(contains_substring("--permission-mode auto"))
+    );
+
+    let out_yolo = run_aiw(repo_root, &["--yolo", "claude", "claude-ws", "--dry-run"]);
+    expect_that!(out_yolo.status.success(), is_true());
+    let yolo_stdout = String::from_utf8_lossy(&out_yolo.stdout);
+    expect_that!(
+        yolo_stdout.as_ref(),
+        contains_substring("claude --dangerously-skip-permissions")
+    );
+    expect_that!(
+        yolo_stdout.as_ref(),
+        not(contains_substring("--permission-mode"))
+    );
+
+    let out_fenceless_yolo = run_aiw(
+        repo_root,
+        &[
+            "--fence=false",
+            "--yolo",
+            "claude",
+            "blocked-claude-ws",
+            "--dry-run",
+        ],
+    );
+    expect_that!(out_fenceless_yolo.status.success(), is_false());
+    expect_that!(
+        repo_root
+            .join(".workspaces")
+            .join("blocked-claude-ws")
+            .exists(),
+        is_false()
+    );
+    Ok(())
+}
+
+#[googletest::test]
+fn run_claude_with_fence_false_executes_directly_without_auto_or_yolo_flags() -> TestResult {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let temp_dir = tempfile::tempdir()?;
+    let home_dir = temp_dir.path().join("home");
+    std::fs::create_dir_all(&home_dir)?;
+    let repo_root = temp_dir.path().join("repo");
+    init_test_jj_repo(&repo_root);
+
+    let bin_dir = temp_dir.path().join("bin");
+    std::fs::create_dir_all(&bin_dir)?;
+    let mock_claude = bin_dir.join("claude");
+    std::fs::write(
+        &mock_claude,
+        "#!/bin/sh\necho \"CWD=$PWD\"\necho \"ARGS=$*\"\n",
+    )?;
+    std::fs::set_permissions(&mock_claude, std::fs::Permissions::from_mode(0o755))?;
+
+    let orig_path = std::env::var("PATH").unwrap_or_default();
+    let test_path = format!("{}:{orig_path}", bin_dir.display());
+    let home_str = home_dir.to_string_lossy().into_owned();
+
+    let output = run_aiw_with_env(
+        &repo_root,
+        &[("PATH", &test_path), ("HOME", &home_str)],
+        &[
+            "--fence",
+            "false",
+            "claude",
+            "direct-claude-ws",
+            "--",
+            "--model",
+            "sonnet",
+        ],
+    );
+    expect_that!(output.status.success(), is_true());
+
+    let ws_path = repo_root.join(".workspaces").join("direct-claude-ws");
+    let canonical_ws = ws_path.canonicalize().unwrap_or_else(|_| ws_path.clone());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    expect_that!(
+        stdout.as_ref(),
+        predicate(|s: &str| {
+            s.contains(&format!("CWD={}", canonical_ws.display()))
+                || s.contains(&format!("CWD={}", ws_path.display()))
+        })
+    );
+    expect_that!(stdout.as_ref(), contains_substring("ARGS=--model sonnet\n"));
+    expect_that!(
+        stdout.as_ref(),
+        not(contains_substring("--dangerously-skip-permissions"))
+    );
+    expect_that!(
+        stdout.as_ref(),
+        not(contains_substring("--permission-mode"))
+    );
+    Ok(())
+}
+
+#[googletest::test]
+fn complete_claude_subcommand_lists_existing_workspaces() -> TestResult {
+    let temp_dir = tempfile::tempdir()?;
+    let repo_root = temp_dir.path();
+    init_test_jj_repo(repo_root);
+    write_test_fence_json(repo_root);
+
+    let out = run_aiw(repo_root, &["claude", "claude-feat", "--dry-run"]);
+    expect_that!(out.status.success(), is_true());
+
+    let comp_output = run_aiw_with_env(
+        repo_root,
+        &[("COMPLETE", "bash"), ("_CLAP_COMPLETE_INDEX", "2")],
+        &["--", "aiw", "claude", ""],
+    );
+    expect_that!(comp_output.status.success(), is_true());
+    let stdout = String::from_utf8_lossy(&comp_output.stdout);
+    expect_that!(stdout.as_ref(), contains_substring("claude-feat\n"));
+    expect_that!(stdout.as_ref(), contains_substring("--dry-run\n"));
+    expect_that!(stdout.as_ref(), contains_substring("--fence\n"));
+    expect_that!(stdout.as_ref(), contains_substring("--yolo\n"));
+    Ok(())
+}
