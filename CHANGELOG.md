@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.3](https://github.com/drmartinwimmer/aiw/compare/ai-workspace-v0.7.2...ai-workspace-v0.7.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* **nix:** gate fence sandbox tests behind default Cargo feature for checkPhase ([#67](https://github.com/drmartinwimmer/aiw/issues/67)) ([ef41bfa](https://github.com/drmartinwimmer/aiw/commit/ef41bfabf0c34ebf11d0d79564555c9ff1e59b1f))
+
 ## [0.7.2](https://github.com/drmartinwimmer/aiw/compare/ai-workspace-v0.7.1...ai-workspace-v0.7.2) (2026-12-06)
 
 
