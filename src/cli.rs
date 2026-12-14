@@ -14,9 +14,13 @@ use clapback::Command;
 #[derive(Parser, Debug)]
 #[command(name = "aiw", about = "AI Workspace Launcher")]
 pub struct Cli {
-    /// Run agent inside a Fence sandbox with permissive mode enabled
+    /// Run agent inside a Fence sandbox
     #[arg(long, global = true, default_value_t = true, action = clap::ArgAction::Set)]
     fence: bool,
+
+    /// Launch agent in permissive (yolo) mode (--dangerously-skip-permissions); requires --fence=true
+    #[arg(long, global = true)]
+    yolo: bool,
 
     #[command(subcommand)]
     command: Commands,
@@ -25,7 +29,14 @@ pub struct Cli {
 impl Cli {
     pub fn run() -> Result<(), AppError> {
         let cli = Self::parse();
-        cli.command.run(cli.fence)
+        cli.execute()
+    }
+
+    fn execute(self) -> Result<(), AppError> {
+        if !self.fence && self.yolo {
+            return Err(AppError::YoloRequiresFence);
+        }
+        self.command.run(self.fence, self.yolo)
     }
 }
 
@@ -45,9 +56,9 @@ enum Commands {
 }
 
 impl Commands {
-    fn run(self, fence: bool) -> Result<(), AppError> {
+    fn run(self, fence: bool, yolo: bool) -> Result<(), AppError> {
         match self {
-            Commands::Agy(cmd) => cmd.run(fence),
+            Commands::Agy(cmd) => cmd.run(fence, yolo),
             Commands::Forget(cmd) => cmd.run(),
             Commands::Config(cmd) => cmd.run(),
             Commands::List(cmd) => cmd.run(),
@@ -165,6 +176,9 @@ struct AgyCommand {
 #[command(program = "agy")]
 struct AgyPayloadCommand {
     #[arg(long)]
+    mode: Option<String>,
+
+    #[arg(long)]
     dangerously_skip_permissions: bool,
 
     #[arg(trailing_var_arg = true)]
@@ -172,13 +186,22 @@ struct AgyPayloadCommand {
 }
 
 impl AgyCommand {
-    fn build_payload_command(self, fence: bool) -> Vec<String> {
-        let dangerously_skip_permissions = fence
-            && !self
-                .extra_args
-                .iter()
-                .any(|a| a == "--dangerously-skip-permissions");
+    fn build_payload_command(self, fence: bool, yolo: bool) -> Vec<String> {
+        let has_explicit_mode = self
+            .extra_args
+            .iter()
+            .any(|a| a == "--mode" || a.starts_with("--mode="));
+        let has_explicit_skip_permissions = self
+            .extra_args
+            .iter()
+            .any(|a| a == "--dangerously-skip-permissions");
+
+        let dangerously_skip_permissions = fence && yolo && !has_explicit_skip_permissions;
+        let mode = (fence && !yolo && !has_explicit_mode && !has_explicit_skip_permissions)
+            .then(|| "auto".to_string());
+
         AgyPayloadCommand {
+            mode,
             dangerously_skip_permissions,
             extra_args: self.extra_args,
         }
@@ -188,7 +211,7 @@ impl AgyCommand {
         .collect()
     }
 
-    fn run(self, fence: bool) -> Result<(), AppError> {
+    fn run(self, fence: bool, yolo: bool) -> Result<(), AppError> {
         let current_dir = std::env::current_dir()?;
         let workspace = Workspace::from_dir(&current_dir, &self.workspace_name)?;
         let repo_root = workspace.repo_root();
@@ -202,7 +225,7 @@ impl AgyCommand {
 
         let dry_run = self.dry_run;
         let workspace_name = self.workspace_name.clone();
-        let payload = self.build_payload_command(fence);
+        let payload = self.build_payload_command(fence, yolo);
         let builder = SandboxBuilder::for_workspace(&workspace, &payload)
             .with_direnv(direnv.is_allowed())
             .with_fence(fence);
@@ -352,6 +375,10 @@ pub enum AppError {
         .0.display()
     )]
     DirenvBlocked(PathBuf),
+    #[error(
+        "`--yolo` requires Fence sandbox containment (`--fence=true`). Keep `--fence=true` or explicitly forward `-- --dangerously-skip-permissions`."
+    )]
+    YoloRequiresFence,
     #[error("{0}")]
     Io(#[from] std::io::Error),
 }
@@ -367,12 +394,61 @@ mod tests {
     fn parse_agy_subcommand_minimal_succeeds() -> TestResult {
         let cli = Cli::try_parse_from(["aiw", "agy", "my-workspace"])?;
         expect_that!(cli.fence, is_true());
+        expect_that!(cli.yolo, is_false());
         if let Commands::Agy(cmd) = cli.command {
             expect_that!(&cmd.workspace_name, eq("my-workspace"));
             expect_that!(cmd.dry_run, is_false());
             expect_that!(&cmd.extra_args, is_empty());
         } else {
             expect_that!(false, is_true());
+        }
+        Ok(())
+    }
+
+    #[googletest::test]
+    fn parse_global_yolo_flag_in_all_positions_succeeds() -> TestResult {
+        for argv in [
+            vec!["aiw", "--yolo", "agy", "my-workspace"],
+            vec!["aiw", "agy", "--yolo", "my-workspace"],
+            vec!["aiw", "agy", "my-workspace", "--yolo"],
+        ] {
+            let cli = Cli::try_parse_from(argv)?;
+            expect_that!(cli.fence, is_true());
+            expect_that!(cli.yolo, is_true());
+            if let Commands::Agy(cmd) = cli.command {
+                expect_that!(&cmd.workspace_name, eq("my-workspace"));
+                expect_that!(&cmd.extra_args, is_empty());
+            } else {
+                expect_that!(false, is_true());
+            }
+        }
+        Ok(())
+    }
+
+    #[googletest::test]
+    fn parse_yolo_after_double_dash_forwards_to_extra_args() -> TestResult {
+        let cli = Cli::try_parse_from(["aiw", "agy", "my-workspace", "--", "--yolo"])?;
+        expect_that!(cli.fence, is_true());
+        expect_that!(cli.yolo, is_false());
+        if let Commands::Agy(cmd) = cli.command {
+            expect_that!(&cmd.extra_args, elements_are![eq("--yolo")]);
+        } else {
+            expect_that!(false, is_true());
+        }
+        Ok(())
+    }
+
+    #[googletest::test]
+    fn execute_with_yolo_and_fence_false_returns_yolo_requires_fence_error() -> TestResult {
+        for argv in [
+            vec!["aiw", "--fence", "false", "--yolo", "agy", "my-workspace"],
+            vec!["aiw", "agy", "my-workspace", "--fence=false", "--yolo"],
+        ] {
+            let cli = Cli::try_parse_from(argv)?;
+            expect_that!(
+                cli.execute(),
+                err(matches_pattern!(AppError::YoloRequiresFence))
+            );
         }
         Ok(())
     }
@@ -423,15 +499,68 @@ mod tests {
     }
 
     #[googletest::test]
-    fn build_payload_command_omits_permissive_flag_when_fence_is_false() {
-        let fenced = AgyCommand {
+    fn build_payload_command_uses_auto_mode_by_default_and_respects_overrides() {
+        let default_fenced = AgyCommand {
             workspace_name: "ws".to_string(),
             dry_run: false,
             extra_args: vec!["--model".to_string(), "gemini-2.5".to_string()],
         }
-        .build_payload_command(true);
+        .build_payload_command(true, false);
         expect_that!(
-            &fenced,
+            &default_fenced,
+            elements_are![
+                eq("agy"),
+                eq("--mode"),
+                eq("auto"),
+                eq("--model"),
+                eq("gemini-2.5")
+            ]
+        );
+
+        let explicit_mode_separate = AgyCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--mode".to_string(), "plan".to_string()],
+        }
+        .build_payload_command(true, false);
+        expect_that!(
+            &explicit_mode_separate,
+            elements_are![eq("agy"), eq("--mode"), eq("plan")]
+        );
+
+        let explicit_mode_equals = AgyCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--mode=accept-edits".to_string()],
+        }
+        .build_payload_command(true, false);
+        expect_that!(
+            &explicit_mode_equals,
+            elements_are![eq("agy"), eq("--mode=accept-edits")]
+        );
+
+        let explicit_skip_permissions = AgyCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--dangerously-skip-permissions".to_string()],
+        }
+        .build_payload_command(true, false);
+        expect_that!(
+            &explicit_skip_permissions,
+            elements_are![eq("agy"), eq("--dangerously-skip-permissions")]
+        );
+    }
+
+    #[googletest::test]
+    fn build_payload_command_enables_permissive_flag_only_with_yolo_and_fence() {
+        let fenced_yolo = AgyCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--model".to_string(), "gemini-2.5".to_string()],
+        }
+        .build_payload_command(true, true);
+        expect_that!(
+            &fenced_yolo,
             elements_are![
                 eq("agy"),
                 eq("--dangerously-skip-permissions"),
@@ -440,12 +569,23 @@ mod tests {
             ]
         );
 
+        let fenced_yolo_dedup = AgyCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--dangerously-skip-permissions".to_string()],
+        }
+        .build_payload_command(true, true);
+        expect_that!(
+            &fenced_yolo_dedup,
+            elements_are![eq("agy"), eq("--dangerously-skip-permissions")]
+        );
+
         let fenceless = AgyCommand {
             workspace_name: "ws".to_string(),
             dry_run: false,
             extra_args: vec!["--model".to_string(), "gemini-2.5".to_string()],
         }
-        .build_payload_command(false);
+        .build_payload_command(false, false);
         expect_that!(
             &fenceless,
             elements_are![eq("agy"), eq("--model"), eq("gemini-2.5")]
@@ -456,7 +596,7 @@ mod tests {
             dry_run: false,
             extra_args: vec!["--dangerously-skip-permissions".to_string()],
         }
-        .build_payload_command(false);
+        .build_payload_command(false, false);
         expect_that!(
             &fenceless_explicit_skip,
             elements_are![eq("agy"), eq("--dangerously-skip-permissions")]

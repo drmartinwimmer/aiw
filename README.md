@@ -29,7 +29,7 @@ Running autonomous coding agents directly inside your primary working copy carri
 
 1. **Isolated Workspaces (Jujutsu & Git)**: Automatically provisions lightweight working copies under `.workspaces/<workspace-name>` using `jj workspace add` (for Jujutsu repositories) or `git worktree add` (for Git repositories), keeping your primary working tree pristine.
 2. **Fence Sandbox Containment**: Executes the agent inside a sandbox powered by [Fence](https://github.com/fencesandbox/fence)—a lightweight, container-free sandbox tool that enforces network filtering and filesystem boundaries (backed by Bubblewrap and Landlock on Linux, and Seatbelt on macOS).
-3. **Safe Agent Autonomy**: Safely runs agents with execution permissions enabled inside the container (`--dangerously-skip-permissions`), providing full autonomous velocity while guaranteeing strict containment at the OS kernel level.
+3. **Safe Agent Autonomy**: Launches agents in `--mode auto` inside the Fence sandbox by default (combining low-disruption autonomy with OS-level containment), with an explicit `--yolo` flag available when `--dangerously-skip-permissions` is needed.
 4. **Automated `direnv` Support**: Automatically discovers and authorizes `.envrc` in newly spawned workspaces if the root repository has direnv active and allowed, prepending `direnv exec .` inside the sandbox.
 5. **Native `herdr-core` (`hc`) & `herdr` Integration**: If you run inside a `herdr-core` (`hc`) or [Herdr](https://github.com/herdr/herdr) terminal multiplexer session, `aiw` automatically creates or attaches to workspace terminals/tabs and records workspace and agent metadata.
 
@@ -116,7 +116,7 @@ aiw agy feature-login --dry-run
 Output example:
 
 ```text
-fence --settings /path/to/repo/fence.jsonc -- direnv exec . agy --dangerously-skip-permissions
+fence --settings /path/to/repo/fence.jsonc -- direnv exec . agy --mode auto
 ```
 
 ### 3. Forward Arguments to the Agent
@@ -127,7 +127,21 @@ Pass additional flags to the underlying agent CLI after `--`:
 aiw agy feature-login -- --model gemini-2.5-pro --verbose
 ```
 
-### 4. Run Without Fence (`--fence false`)
+If you pass `--mode` (for example `-- --mode plan`) or `--dangerously-skip-permissions` after `--`, `aiw` preserves your explicit flag and does not inject `--mode auto`.
+
+### 4. Opt Into Yolo Mode (`--yolo`)
+
+Permissive ("yolo") mode (`--dangerously-skip-permissions`) is deprecated as the default in favor of `--mode auto`. If you still want to auto-approve all tool permission requests inside the Fence sandbox, pass the global `--yolo` flag:
+
+```bash
+aiw --yolo agy feature-login
+# Or after the subcommand:
+aiw agy feature-login --yolo
+```
+
+`--yolo` requires Fence sandbox containment (`--fence=true`); combining `--yolo` with `--fence=false` fails with an error.
+
+### 5. Run Without Fence (`--fence false`)
 
 For workflows requiring host privileges or resources that are too dangerous to expose broadly in `fence.jsonc` (such as container daemons, host sockets, or privileged system operations), pass `--fence false` (or `--fence=false`):
 
@@ -137,9 +151,9 @@ aiw --fence false agy feature-infra
 aiw agy feature-infra --fence=false
 ```
 
-When `--fence false` is set, `aiw` still provisions the isolated VCS workspace, activates `direnv`, and integrates with `hc` / `herdr`, but executes the agent directly without `fence` and omits `--dangerously-skip-permissions` so the agent prompts interactively before executing sensitive actions.
+When `--fence false` is set, `aiw` still provisions the isolated VCS workspace, activates `direnv`, and integrates with `hc` / `herdr`, but executes the agent directly without `fence` and omits both `--mode auto` and `--dangerously-skip-permissions` so the agent prompts interactively before executing sensitive actions.
 
-### 5. Forget / Clean Up a Workspace
+### 6. Forget / Clean Up a Workspace
 
 When work in a workspace is completed and merged, forget and delete it:
 
@@ -149,7 +163,7 @@ aiw forget <workspace-name>
 
 This cleans up the workspace registration (`jj workspace forget` for Jujutsu or `git worktree remove` for Git) and removes `.workspaces/<workspace-name>` from disk.
 
-### 6. List Available Workspaces
+### 7. List Available Workspaces
 
 To list all currently provisioned workspaces in the repository:
 
@@ -163,7 +177,7 @@ This displays all active workspaces located under `.workspaces/` (one per line).
 aiw ls
 ```
 
-### 7. Initialize Configuration
+### 8. Initialize Configuration
 
 To initialize starter configuration files:
 
@@ -184,7 +198,7 @@ This command:
 
 Pass `--force` (or `-f`) to overwrite existing files.
 
-### 8. Shell Completion
+### 9. Shell Completion
 
 `aiw` supports shell completion with dynamic workspace name resolution for `aiw forget` and `aiw agy`, as well as full completion for subcommands and flags.
 

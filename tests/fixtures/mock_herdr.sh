@@ -48,7 +48,7 @@ case "$*" in
     "pane run w1:p55 echo hello world" | \
     "pane run w1:p12 fence -- echo 1; exit" | \
     "pane run w1:p10 agy; exit" | \
-    "pane run w1:p10 fence "*"agy --dangerously-skip-permissions; exit")
+    "pane run w1:p10 fence "*"agy --mode auto; exit")
         echo '{"id":"cli:pane:run","result":{"type":"ok"}}'
         exit 0
         ;;
