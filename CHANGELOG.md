@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0](https://github.com/drmartinwimmer/aiw/compare/ai-workspace-v0.7.3...ai-workspace-v1.0.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* default agy launches to --mode auto and gate yolo mode behind --yolo ([#76](https://github.com/drmartinwimmer/aiw/issues/76))
+
+### Features
+
+* add claude code as a supported CLI binary ([#78](https://github.com/drmartinwimmer/aiw/issues/78)) ([360f9e8](https://github.com/drmartinwimmer/aiw/commit/360f9e87503cda0b6fec6fd24bacc99528b0f770))
+* default agy launches to --mode auto and gate yolo mode behind --yolo ([#76](https://github.com/drmartinwimmer/aiw/issues/76)) ([f60eef1](https://github.com/drmartinwimmer/aiw/commit/f60eef172e61f883a89f1edc0de9f64d11a9cbc4))
+
 ## [0.7.3](https://github.com/drmartinwimmer/aiw/compare/ai-workspace-v0.7.2...ai-workspace-v0.7.3) (2026-12-14)
 
 
