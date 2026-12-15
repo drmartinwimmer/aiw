@@ -55,6 +55,11 @@
             echo "agy 1.1.24"
             EOF
             chmod +x $HOME/bin/agy
+            cat << 'EOF' > $HOME/bin/claude
+            #!/bin/sh
+            echo "2.1.0 (Claude Code)"
+            EOF
+            chmod +x $HOME/bin/claude
             export PATH="$HOME/bin:$PATH"
           '';
           postInstall = ''

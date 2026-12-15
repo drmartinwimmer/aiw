@@ -393,3 +393,39 @@ fn aiw_in_herdr_space_fails_fast_without_spawning_tab_when_workspace_envrc_is_bl
     expect_that!(std::fs::read_to_string(rpc_log.path())?, eq(""));
     Ok(())
 }
+
+#[googletest::test]
+fn run_claude_in_hc_creates_workspace_terminal_with_claude_label() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let repo = dir.path();
+    init_test_jj_repo(repo);
+    write_test_fence_json(repo);
+
+    let log_file = NamedTempFile::new()?;
+    let mock_hc = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mock_hc.sh");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_aiw"))
+        .args(["claude", "my-hc-ws"])
+        .current_dir(repo)
+        .env_remove("HERDR_ENV")
+        .env("HC_TERMINAL_ID", "t1")
+        .env("HC_BIN_PATH", &mock_hc)
+        .env("HC_MOCK_LOG", log_file.path())
+        .output()?;
+
+    expect_that!(output.status.success(), is_true());
+    let logged = std::fs::read_to_string(log_file.path())?;
+    expect_that!(
+        &logged,
+        contains_substring(
+            "--label source=aiw --label agent=claude --label workspace=my-hc-ws fence"
+        )
+    );
+    expect_that!(&logged, contains_substring("claude --permission-mode auto"));
+    expect_that!(
+        &logged,
+        not(contains_substring("--dangerously-skip-permissions"))
+    );
+    expect_that!(&logged, contains_substring("attach t10"));
+    Ok(())
+}

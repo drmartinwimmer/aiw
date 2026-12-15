@@ -44,6 +44,8 @@ impl Cli {
 enum Commands {
     /// Launch agy in an isolated Fence sandbox for a workspace
     Agy(AgyCommand),
+    /// Launch claude in an isolated Fence sandbox for a workspace
+    Claude(ClaudeCommand),
     /// Forget a workspace
     Forget(ForgetCommand),
     /// Manage aiw configuration
@@ -59,6 +61,7 @@ impl Commands {
     fn run(self, fence: bool, yolo: bool) -> Result<(), AppError> {
         match self {
             Commands::Agy(cmd) => cmd.run(fence, yolo),
+            Commands::Claude(cmd) => cmd.run(fence, yolo),
             Commands::Forget(cmd) => cmd.run(),
             Commands::Config(cmd) => cmd.run(),
             Commands::List(cmd) => cmd.run(),
@@ -212,44 +215,125 @@ impl AgyCommand {
     }
 
     fn run(self, fence: bool, yolo: bool) -> Result<(), AppError> {
-        let current_dir = std::env::current_dir()?;
-        let workspace = Workspace::from_dir(&current_dir, &self.workspace_name)?;
-        let repo_root = workspace.repo_root();
-
-        let direnv = Direnv::new(repo_root);
-        let is_new_workspace = workspace.ensure()?;
-
-        direnv
-            .ensure_workspace_allowed(workspace.path(), is_new_workspace)
-            .map_err(AppError::DirenvBlocked)?;
-
         let dry_run = self.dry_run;
         let workspace_name = self.workspace_name.clone();
         let payload = self.build_payload_command(fence, yolo);
-        let builder = SandboxBuilder::for_workspace(&workspace, &payload)
-            .with_direnv(direnv.is_allowed())
-            .with_fence(fence);
-        if fence && !builder.has_settings() {
-            drop(ConfigInitializer::ensure_user_config());
-        }
+        launch_agent(&workspace_name, dry_run, "agy", &payload, fence)
+    }
+}
 
-        if dry_run {
-            println!("{builder}");
-            Ok(())
-        } else if let Some(hc) = Hc::from_env() {
-            let cmd = format!("{builder}");
-            hc.run_with_in_place(&workspace_name, &cmd, "agy", Some(workspace.path()), || {
-                Ok(builder.run()?)
-            })
-        } else if let Some(herdr) = Herdr::from_env() {
-            let cmd = format!("{builder}");
-            herdr.run_with_in_place(&workspace_name, &cmd, "agy", Some(workspace.path()), || {
-                Ok(builder.run()?)
-            })
-        } else {
-            builder.run()?;
-            Ok(())
+#[derive(clap::Args, Debug, PartialEq, Eq)]
+struct ClaudeCommand {
+    /// Workspace name under .workspaces/<workspace-name>
+    #[arg(add = clap_complete::engine::ArgValueCompleter::new(complete_workspaces))]
+    workspace_name: String,
+
+    /// Print generated command without executing
+    #[arg(long)]
+    dry_run: bool,
+
+    /// Extra arguments forwarded directly to claude
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    extra_args: Vec<String>,
+}
+
+#[derive(Command, Debug, Clone, PartialEq, Eq)]
+#[command(program = "claude")]
+struct ClaudePayloadCommand {
+    #[arg(long)]
+    permission_mode: Option<String>,
+
+    #[arg(long)]
+    dangerously_skip_permissions: bool,
+
+    #[arg(trailing_var_arg = true)]
+    extra_args: Vec<String>,
+}
+
+impl ClaudeCommand {
+    fn build_payload_command(self, fence: bool, yolo: bool) -> Vec<String> {
+        let has_explicit_permission_mode = self
+            .extra_args
+            .iter()
+            .any(|a| a == "--permission-mode" || a.starts_with("--permission-mode="));
+        let has_explicit_skip_permissions = self
+            .extra_args
+            .iter()
+            .any(|a| a == "--dangerously-skip-permissions");
+
+        let dangerously_skip_permissions = fence && yolo && !has_explicit_skip_permissions;
+        let permission_mode =
+            (fence && !yolo && !has_explicit_permission_mode && !has_explicit_skip_permissions)
+                .then(|| "auto".to_string());
+
+        ClaudePayloadCommand {
+            permission_mode,
+            dangerously_skip_permissions,
+            extra_args: self.extra_args,
         }
+        .to_argv()
+        .into_iter()
+        .map(|s| s.to_string_lossy().into_owned())
+        .collect()
+    }
+
+    fn run(self, fence: bool, yolo: bool) -> Result<(), AppError> {
+        let dry_run = self.dry_run;
+        let workspace_name = self.workspace_name.clone();
+        let payload = self.build_payload_command(fence, yolo);
+        launch_agent(&workspace_name, dry_run, "claude", &payload, fence)
+    }
+}
+
+fn launch_agent(
+    workspace_name: &str,
+    dry_run: bool,
+    agent_name: &str,
+    payload: &[String],
+    fence: bool,
+) -> Result<(), AppError> {
+    let current_dir = std::env::current_dir()?;
+    let workspace = Workspace::from_dir(&current_dir, workspace_name)?;
+    let repo_root = workspace.repo_root();
+
+    let direnv = Direnv::new(repo_root);
+    let is_new_workspace = workspace.ensure()?;
+
+    direnv
+        .ensure_workspace_allowed(workspace.path(), is_new_workspace)
+        .map_err(AppError::DirenvBlocked)?;
+
+    let builder = SandboxBuilder::for_workspace(&workspace, payload)
+        .with_direnv(direnv.is_allowed())
+        .with_fence(fence);
+    if fence && !builder.has_settings() {
+        drop(ConfigInitializer::ensure_user_config());
+    }
+
+    if dry_run {
+        println!("{builder}");
+        Ok(())
+    } else if let Some(hc) = Hc::from_env() {
+        let cmd = format!("{builder}");
+        hc.run_with_in_place(
+            workspace_name,
+            &cmd,
+            agent_name,
+            Some(workspace.path()),
+            || Ok(builder.run()?),
+        )
+    } else if let Some(herdr) = Herdr::from_env() {
+        let cmd = format!("{builder}");
+        herdr.run_with_in_place(
+            workspace_name,
+            &cmd,
+            agent_name,
+            Some(workspace.path()),
+            || Ok(builder.run()?),
+        )
+    } else {
+        builder.run()?;
+        Ok(())
     }
 }
 
@@ -793,5 +877,203 @@ mod tests {
     fn parse_completion_invalid_shell_fails() {
         let cli = Cli::try_parse_from(["aiw", "completion", "invalid_shell"]);
         expect_that!(cli, err(anything()));
+    }
+
+    #[googletest::test]
+    fn parse_claude_subcommand_minimal_succeeds() -> TestResult {
+        let cli = Cli::try_parse_from(["aiw", "claude", "my-workspace"])?;
+        expect_that!(cli.fence, is_true());
+        expect_that!(cli.yolo, is_false());
+        if let Commands::Claude(cmd) = cli.command {
+            expect_that!(&cmd.workspace_name, eq("my-workspace"));
+            expect_that!(cmd.dry_run, is_false());
+            expect_that!(&cmd.extra_args, is_empty());
+        } else {
+            expect_that!(false, is_true());
+        }
+        Ok(())
+    }
+
+    #[googletest::test]
+    fn parse_claude_subcommand_with_dry_run_and_extra_args_succeeds() -> TestResult {
+        let cli = Cli::try_parse_from([
+            "aiw",
+            "claude",
+            "feature-claude",
+            "--dry-run",
+            "--",
+            "--model",
+            "sonnet",
+        ])?;
+        if let Commands::Claude(cmd) = cli.command {
+            expect_that!(&cmd.workspace_name, eq("feature-claude"));
+            expect_that!(cmd.dry_run, is_true());
+            expect_that!(&cmd.extra_args, elements_are![eq("--model"), eq("sonnet")]);
+        } else {
+            expect_that!(false, is_true());
+        }
+        Ok(())
+    }
+
+    #[googletest::test]
+    fn parse_claude_with_global_flags_and_double_dash_succeeds() -> TestResult {
+        for argv in [
+            vec!["aiw", "--yolo", "claude", "my-workspace"],
+            vec!["aiw", "claude", "--yolo", "my-workspace"],
+            vec!["aiw", "claude", "my-workspace", "--yolo"],
+        ] {
+            let cli = Cli::try_parse_from(argv)?;
+            expect_that!(cli.fence, is_true());
+            expect_that!(cli.yolo, is_true());
+            if let Commands::Claude(cmd) = cli.command {
+                expect_that!(&cmd.workspace_name, eq("my-workspace"));
+                expect_that!(&cmd.extra_args, is_empty());
+            } else {
+                expect_that!(false, is_true());
+            }
+        }
+
+        let forwarded = Cli::try_parse_from([
+            "aiw",
+            "claude",
+            "my-workspace",
+            "--",
+            "--yolo",
+            "--fence",
+            "false",
+        ])?;
+        expect_that!(forwarded.fence, is_true());
+        expect_that!(forwarded.yolo, is_false());
+        if let Commands::Claude(cmd) = forwarded.command {
+            expect_that!(
+                &cmd.extra_args,
+                elements_are![eq("--yolo"), eq("--fence"), eq("false")]
+            );
+        } else {
+            expect_that!(false, is_true());
+        }
+
+        let invalid = Cli::try_parse_from(["aiw", "--fence=false", "--yolo", "claude", "ws"])?;
+        expect_that!(
+            invalid.execute(),
+            err(matches_pattern!(AppError::YoloRequiresFence))
+        );
+        Ok(())
+    }
+
+    #[googletest::test]
+    fn parse_claude_missing_workspace_name_fails() {
+        let res = Cli::try_parse_from(["aiw", "claude"]);
+        expect_that!(
+            res,
+            err(predicate(|err: &clap::Error| {
+                err.kind() == clap::error::ErrorKind::MissingRequiredArgument
+            }))
+        );
+    }
+
+    #[googletest::test]
+    fn build_claude_payload_command_uses_auto_permission_mode_by_default_and_respects_overrides() {
+        let default_fenced = ClaudeCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--model".to_string(), "sonnet".to_string()],
+        }
+        .build_payload_command(true, false);
+        expect_that!(
+            &default_fenced,
+            elements_are![
+                eq("claude"),
+                eq("--permission-mode"),
+                eq("auto"),
+                eq("--model"),
+                eq("sonnet")
+            ]
+        );
+
+        let explicit_mode_separate = ClaudeCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--permission-mode".to_string(), "plan".to_string()],
+        }
+        .build_payload_command(true, false);
+        expect_that!(
+            &explicit_mode_separate,
+            elements_are![eq("claude"), eq("--permission-mode"), eq("plan")]
+        );
+
+        let explicit_mode_equals = ClaudeCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--permission-mode=acceptEdits".to_string()],
+        }
+        .build_payload_command(true, false);
+        expect_that!(
+            &explicit_mode_equals,
+            elements_are![eq("claude"), eq("--permission-mode=acceptEdits")]
+        );
+
+        let explicit_skip_permissions = ClaudeCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--dangerously-skip-permissions".to_string()],
+        }
+        .build_payload_command(true, false);
+        expect_that!(
+            &explicit_skip_permissions,
+            elements_are![eq("claude"), eq("--dangerously-skip-permissions")]
+        );
+    }
+
+    #[googletest::test]
+    fn build_claude_payload_command_enables_permissive_flag_only_with_yolo_and_fence() {
+        let fenced_yolo = ClaudeCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--model".to_string(), "opus".to_string()],
+        }
+        .build_payload_command(true, true);
+        expect_that!(
+            &fenced_yolo,
+            elements_are![
+                eq("claude"),
+                eq("--dangerously-skip-permissions"),
+                eq("--model"),
+                eq("opus")
+            ]
+        );
+
+        let fenced_yolo_dedup = ClaudeCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--dangerously-skip-permissions".to_string()],
+        }
+        .build_payload_command(true, true);
+        expect_that!(
+            &fenced_yolo_dedup,
+            elements_are![eq("claude"), eq("--dangerously-skip-permissions")]
+        );
+
+        let fenceless = ClaudeCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--model".to_string(), "sonnet".to_string()],
+        }
+        .build_payload_command(false, false);
+        expect_that!(
+            &fenceless,
+            elements_are![eq("claude"), eq("--model"), eq("sonnet")]
+        );
+
+        let fenceless_explicit_skip = ClaudeCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--dangerously-skip-permissions".to_string()],
+        }
+        .build_payload_command(false, false);
+        expect_that!(
+            &fenceless_explicit_skip,
+            elements_are![eq("claude"), eq("--dangerously-skip-permissions")]
+        );
     }
 }

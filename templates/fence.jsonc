@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/fencesandbox/fence/main/docs/schema/fence.schema.json",
 
-  // Enable pseudo-terminal allocation for interactive TUI coding agents (agy).
+  // Enable pseudo-terminal allocation for interactive TUI coding agents (agy, claude).
   "allowPty": true,
 
   "command": {
@@ -67,11 +67,16 @@
       "~/.local/state/nix",
       "~/.nix-profile",
 
-      // User-installed CLI binaries (e.g. ~/.local/bin/agy)
+      // User-installed CLI binaries (e.g. ~/.local/bin/agy, ~/.local/bin/claude)
       "~/.local/bin",
 
       // Antigravity (agy) configuration and skills
       "~/.gemini",
+
+      // Claude Code (claude) configuration, state, and native installation binaries
+      "~/.claude",
+      "~/.claude.json",
+      "~/.local/share/claude",
 
       // Read-only VCS and GitHub CLI configuration (enables jj/git identity, credential
       // helpers, and gh PR/Actions debugging without allowing config tampering)
@@ -136,7 +141,12 @@
       "~/.gemini",
       "~/.gemini/**",
 
-      // OS keyring access for credential storage during agy and gh authentication
+      // Claude Code (claude) configuration, session transcripts, and state files (~/.claude.json*)
+      "~/.claude",
+      "~/.claude/**",
+      "~/.claude*",
+
+      // OS keyring access for credential storage during agy, claude, and gh authentication
       "~/.local/share/keyrings",
       "~/.local/share/keyrings/**",
 
@@ -216,12 +226,13 @@
       "169.254.169.254",
       "instance-data.ec2.internal",
       "metadata.google.internal",
+      "statsig.anthropic.com",
     ],
 
-    // Scoped to Google Antigravity (agy), GitHub (git/jj push + gh PR & Actions debugging),
-    // and standard package registries. Broad multi-tenant cloud wildcards (such as
-    // *.amazonaws.com and *.googleusercontent.com) and unrelated LLM APIs are omitted
-    // to limit prompt-injection exfiltration or payload retrieval.
+    // Scoped to Google Antigravity (agy), Claude Code (claude), GitHub (git/jj push + gh PR
+    // & Actions debugging), and standard package registries. Broad multi-tenant cloud
+    // wildcards (such as *.amazonaws.com and *.googleusercontent.com) and unrelated LLM APIs
+    // are omitted to limit prompt-injection exfiltration or payload retrieval.
     "allowedDomains": [
       // Google Antigravity (agy) & authentication
       "accounts.google.com",
@@ -238,6 +249,15 @@
       "lh6.googleusercontent.com",
       "oauth2.googleapis.com",
       "www.googleapis.com",
+
+      // Claude Code (claude) & Anthropic authentication
+      "api.anthropic.com",
+      "claude.ai",
+      "claude.com",
+      "console.anthropic.com",
+      "mcp-proxy.anthropic.com",
+      "platform.claude.com",
+      "sso.claude.com",
 
       // GitHub & gh CLI (push, PRs, releases, API, and Actions workflow logs)
       "*.actions.githubusercontent.com",

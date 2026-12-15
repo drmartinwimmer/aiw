@@ -59,6 +59,7 @@ AI Workspace Launcher
 **Subcommands:**
 
 - `agy`
+- `claude`
 - `completion`
 - `config`
 - `forget`
@@ -72,6 +73,16 @@ Launch agy in an isolated Fence sandbox for a workspace
 | ------------------ | ---------------- | -------- | ------- | ------------------------------------------------- |
 | `--dry-run`        | `-`              | No       | `-`     | Print generated command without executing         |
 | `<EXTRA-ARGS>`     | `EXTRA_ARGS`     | Yes      | `-`     | Extra arguments forwarded directly to agy         |
+| `<WORKSPACE-NAME>` | `WORKSPACE_NAME` | Yes      | `-`     | Workspace name under .workspaces/<workspace-name> |
+
+### `aiw claude`
+
+Launch claude in an isolated Fence sandbox for a workspace
+
+| Flag / Argument    | Type             | Required | Default | Description                                       |
+| ------------------ | ---------------- | -------- | ------- | ------------------------------------------------- |
+| `--dry-run`        | `-`              | No       | `-`     | Print generated command without executing         |
+| `<EXTRA-ARGS>`     | `EXTRA_ARGS`     | Yes      | `-`     | Extra arguments forwarded directly to claude      |
 | `<WORKSPACE-NAME>` | `WORKSPACE_NAME` | Yes      | `-`     | Workspace name under .workspaces/<workspace-name> |
 
 ### `aiw completion`
