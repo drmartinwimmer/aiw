@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0](https://github.com/drmartinwimmer/aiw/compare/ai-workspace-v1.0.1...ai-workspace-v1.1.0) (2027-01-01)
+
+
+### Features
+
+* add --version flag populated from Cargo.toml ([#86](https://github.com/drmartinwimmer/aiw/issues/86)) ([af655f9](https://github.com/drmartinwimmer/aiw/commit/af655f9c4cb7f65d9d0a87e31c3ce86bec7f42d2))
+
 ## [1.0.1](https://github.com/drmartinwimmer/aiw/compare/ai-workspace-v1.0.0...ai-workspace-v1.0.1) (2027-01-01)
 
 
