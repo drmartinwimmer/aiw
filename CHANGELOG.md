@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1](https://github.com/drmartinwimmer/aiw/compare/ai-workspace-v1.0.0...ai-workspace-v1.0.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* default fenced agy launches to --dangerously-skip-permissions ([#84](https://github.com/drmartinwimmer/aiw/issues/84)) ([22ee4b8](https://github.com/drmartinwimmer/aiw/commit/22ee4b8c1301d32f0043e2cfb80fb4d713cf818b))
+
 ## [1.0.0](https://github.com/drmartinwimmer/aiw/compare/ai-workspace-v0.7.3...ai-workspace-v1.0.0) (2026-12-15)
 
 
