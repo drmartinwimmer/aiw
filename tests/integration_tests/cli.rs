@@ -657,3 +657,17 @@ fn complete_claude_subcommand_lists_existing_workspaces() -> TestResult {
     expect_that!(stdout.as_ref(), contains_substring("--yolo\n"));
     Ok(())
 }
+
+#[googletest::test]
+fn version_flags_print_package_version() -> TestResult {
+    let temp_dir = tempfile::tempdir()?;
+    let expected = format!("aiw {}", env!("CARGO_PKG_VERSION"));
+
+    for flag in ["--version", "-V"] {
+        let output = run_aiw(temp_dir.path(), &[flag]);
+        expect_that!(output.status.success(), is_true());
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        expect_that!(stdout.trim(), eq(&expected));
+    }
+    Ok(())
+}

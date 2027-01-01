@@ -12,7 +12,7 @@ use clap_complete::engine::CompletionCandidate;
 use clapback::Command;
 
 #[derive(Parser, Debug)]
-#[command(name = "aiw", about = "AI Workspace Launcher")]
+#[command(name = "aiw", version, about = "AI Workspace Launcher")]
 pub struct Cli {
     /// Run agent inside a Fence sandbox
     #[arg(long, global = true, default_value_t = true, action = clap::ArgAction::Set)]
