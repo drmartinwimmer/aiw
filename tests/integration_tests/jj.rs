@@ -31,11 +31,11 @@ fn workspace_creation_and_dry_run_in_real_jj_repo_succeeds() -> TestResult {
 
     let fence_json_str = repo_root.join("fence.jsonc").to_string_lossy().to_string();
     expect_that!(stdout.as_ref(), contains_substring(fence_json_str.as_ref()));
-    expect_that!(stdout.as_ref(), contains_substring("agy --mode auto"));
     expect_that!(
         stdout.as_ref(),
-        not(contains_substring("--dangerously-skip-permissions"))
+        contains_substring("agy --dangerously-skip-permissions")
     );
+    expect_that!(stdout.as_ref(), not(contains_substring("--mode auto")));
     Ok(())
 }
 
@@ -220,11 +220,10 @@ fn fence_sandbox_blocks_writes_to_vcs_config_and_info_files() -> TestResult {
     } else {
         (internal_git_config, "../../.jj/repo/store/git/config")
     };
-    let original_git_config = std::fs::read_to_string(&git_config_path)?;
-
     let ws = Workspace::new(repo_root, "config-guard-ws")?;
     ws.ensure()?;
     let ws_path = ws.path();
+    let original_git_config = std::fs::read_to_string(&git_config_path)?;
 
     let sh_bin = if Path::new("/bin/sh").exists() {
         "/bin/sh"

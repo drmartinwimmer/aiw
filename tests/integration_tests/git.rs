@@ -21,11 +21,11 @@ fn workspace_creation_and_dry_run_in_real_git_repo_succeeds() -> TestResult {
     let stdout = String::from_utf8_lossy(&output.stdout);
     expect_that!(stdout.as_ref(), starts_with("fence "));
     expect_that!(stdout.as_ref(), contains_substring("--settings"));
-    expect_that!(stdout.as_ref(), contains_substring("agy --mode auto"));
     expect_that!(
         stdout.as_ref(),
-        not(contains_substring("--dangerously-skip-permissions"))
+        contains_substring("agy --dangerously-skip-permissions")
     );
+    expect_that!(stdout.as_ref(), not(contains_substring("--mode auto")));
 
     let wt_list = Command::new("git")
         .args(["--no-pager", "worktree", "list", "--porcelain"])

@@ -1,6 +1,6 @@
 # 0007: Auto Mode as Default and Opt-In Yolo Mode
 
-- **Status**: Accepted (supersedes [0003](0003-coupled-fence-and-permissive-agent-mode.md))
+- **Status**: Amended by [0008](0008-agy-fenced-permissive-default.md) (supersedes [0003](0003-coupled-fence-and-permissive-agent-mode.md))
 
 ## Context
 

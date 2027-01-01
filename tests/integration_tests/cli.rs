@@ -408,24 +408,24 @@ fn fence_false_executes_agent_directly_in_workspace_without_permissive_flag() ->
 }
 
 #[googletest::test]
-fn default_fenced_dry_run_uses_auto_mode_and_omits_yolo_flag() -> TestResult {
+fn default_fenced_agy_dry_run_uses_permissive_flag_and_respects_mode_override() -> TestResult {
     let temp_dir = tempfile::tempdir()?;
     let repo_root = temp_dir.path();
     init_test_jj_repo(repo_root);
     write_test_fence_json(repo_root);
 
-    let out = run_aiw(repo_root, &["agy", "auto-mode-ws", "--dry-run"]);
+    let out = run_aiw(repo_root, &["agy", "permissive-ws", "--dry-run"]);
     expect_that!(out.status.success(), is_true());
     let stdout = String::from_utf8_lossy(&out.stdout);
-    expect_that!(stdout.as_ref(), contains_substring("agy --mode auto"));
     expect_that!(
         stdout.as_ref(),
-        not(contains_substring("--dangerously-skip-permissions"))
+        contains_substring("agy --dangerously-skip-permissions")
     );
+    expect_that!(stdout.as_ref(), not(contains_substring("--mode")));
 
     let out_custom_mode = run_aiw(
         repo_root,
-        &["agy", "auto-mode-ws", "--dry-run", "--", "--mode", "plan"],
+        &["agy", "permissive-ws", "--dry-run", "--", "--mode", "plan"],
     );
     expect_that!(out_custom_mode.status.success(), is_true());
     let custom_stdout = String::from_utf8_lossy(&out_custom_mode.stdout);
@@ -435,7 +435,7 @@ fn default_fenced_dry_run_uses_auto_mode_and_omits_yolo_flag() -> TestResult {
     );
     expect_that!(
         custom_stdout.as_ref(),
-        not(contains_substring("--mode auto"))
+        not(contains_substring("--dangerously-skip-permissions"))
     );
     Ok(())
 }
