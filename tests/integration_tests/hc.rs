@@ -76,11 +76,11 @@ fn aiw_in_hc_creates_workspace_terminal_and_attaches() -> TestResult {
         &logged,
         contains_substring("--label source=aiw --label agent=agy --label workspace=my-hc-ws fence")
     );
-    expect_that!(&logged, contains_substring("agy --mode auto"));
     expect_that!(
         &logged,
-        not(contains_substring("--dangerously-skip-permissions"))
+        contains_substring("agy --dangerously-skip-permissions")
     );
+    expect_that!(&logged, not(contains_substring("--mode auto")));
     expect_that!(&logged, contains_substring("attach t10"));
     Ok(())
 }

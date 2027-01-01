@@ -29,7 +29,7 @@ Running autonomous coding agents directly inside your primary working copy carri
 
 1. **Isolated Workspaces (Jujutsu & Git)**: Automatically provisions lightweight working copies under `.workspaces/<workspace-name>` using `jj workspace add` (for Jujutsu repositories) or `git worktree add` (for Git repositories), keeping your primary working tree pristine.
 2. **Fence Sandbox Containment**: Executes the agent inside a sandbox powered by [Fence](https://github.com/fencesandbox/fence)—a lightweight, container-free sandbox tool that enforces network filtering and filesystem boundaries (backed by Bubblewrap and Landlock on Linux, and Seatbelt on macOS).
-3. **Safe Agent Autonomy**: Launches agents in auto mode (`agy --mode auto`, `claude --permission-mode auto`) inside the Fence sandbox by default (combining low-disruption autonomy with OS-level containment), with an explicit `--yolo` flag available when `--dangerously-skip-permissions` is needed.
+3. **Safe Agent Autonomy**: Launches `agy` with `--dangerously-skip-permissions` (backed by Fence's OS-level containment, since `agy --mode auto` cannot nest its own OS sandbox inside Fence) and `claude` with `--permission-mode auto` (with an explicit `--yolo` flag available when `--dangerously-skip-permissions` is needed).
 4. **Automated `direnv` Support**: Automatically discovers and authorizes `.envrc` in newly spawned workspaces if the root repository has direnv active and allowed, prepending `direnv exec .` inside the sandbox.
 5. **Native `herdr-core` (`hc`) & `herdr` Integration**: If you run inside a `herdr-core` (`hc`) or [Herdr](https://github.com/herdr/herdr) terminal multiplexer session, `aiw` automatically creates or attaches to workspace terminals/tabs and records workspace and agent metadata.
 
@@ -119,7 +119,7 @@ aiw claude feature-login --dry-run
 Output example:
 
 ```text
-fence --settings /path/to/repo/fence.jsonc -- direnv exec . agy --mode auto
+fence --settings /path/to/repo/fence.jsonc -- direnv exec . agy --dangerously-skip-permissions
 fence --settings /path/to/repo/fence.jsonc -- direnv exec . claude --permission-mode auto
 ```
 
@@ -132,18 +132,18 @@ aiw agy feature-login -- --model gemini-2.5-pro --verbose
 aiw claude feature-login -- --model sonnet --verbose
 ```
 
-If you pass an explicit mode flag (`--mode` for `agy`, `--permission-mode` for `claude`) or `--dangerously-skip-permissions` after `--`, `aiw` preserves your explicit flag and does not inject auto mode.
+If you pass an explicit mode flag (`--mode` for `agy`, `--permission-mode` for `claude`) or `--dangerously-skip-permissions` after `--`, `aiw` preserves your explicit flag and does not inject its default autonomy flag.
 
 ### 4. Opt Into Yolo Mode (`--yolo`)
 
-Permissive ("yolo") mode (`--dangerously-skip-permissions`) is deprecated as the default in favor of auto mode (`--mode auto` for `agy`, `--permission-mode auto` for `claude`). If you still want to auto-approve all tool permission requests inside the Fence sandbox, pass the global `--yolo` flag:
+For `claude`, permissive ("yolo") mode (`--dangerously-skip-permissions`) requires explicit opt-in via `--yolo` (defaulting to `--permission-mode auto`). For `agy`, fenced launches already default to `--dangerously-skip-permissions` because `agy --mode auto` requires nesting `agy`'s own OS terminal sandbox inside Fence; passing `--yolo` with `agy` also forces `--dangerously-skip-permissions` alongside an explicit `--mode`:
 
 ```bash
-aiw --yolo agy feature-login
 aiw --yolo claude feature-login
+aiw --yolo agy feature-login -- --mode plan
 # Or after the subcommand:
-aiw agy feature-login --yolo
 aiw claude feature-login --yolo
+aiw agy feature-login --yolo -- --mode plan
 ```
 
 `--yolo` requires Fence sandbox containment (`--fence=true`); combining `--yolo` with `--fence=false` fails with an error.
@@ -160,7 +160,7 @@ aiw agy feature-infra --fence=false
 aiw claude feature-infra --fence=false
 ```
 
-When `--fence false` is set, `aiw` still provisions the isolated VCS workspace, activates `direnv`, and integrates with `hc` / `herdr`, but executes the agent directly without `fence` and omits both auto mode (`--mode auto` / `--permission-mode auto`) and `--dangerously-skip-permissions` so the agent prompts interactively before executing sensitive actions.
+When `--fence false` is set, `aiw` still provisions the isolated VCS workspace, activates `direnv`, and integrates with `hc` / `herdr`, but executes the agent directly without `fence` and omits both `--permission-mode auto` and `--dangerously-skip-permissions` so the agent uses its own host-level permission behavior.
 
 ### 6. Forget / Clean Up a Workspace
 

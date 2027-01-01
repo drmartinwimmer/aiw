@@ -179,9 +179,6 @@ struct AgyCommand {
 #[command(program = "agy")]
 struct AgyPayloadCommand {
     #[arg(long)]
-    mode: Option<String>,
-
-    #[arg(long)]
     dangerously_skip_permissions: bool,
 
     #[arg(trailing_var_arg = true)]
@@ -199,12 +196,14 @@ impl AgyCommand {
             .iter()
             .any(|a| a == "--dangerously-skip-permissions");
 
-        let dangerously_skip_permissions = fence && yolo && !has_explicit_skip_permissions;
-        let mode = (fence && !yolo && !has_explicit_mode && !has_explicit_skip_permissions)
-            .then(|| "auto".to_string());
+        // `agy --mode auto` requires nesting agy's own OS terminal sandbox, which cannot
+        // initialize inside Fence (Landlock read-only `/proc` and seccomp blocking `mount`
+        // on Linux; non-nestable Seatbelt on macOS). Default fenced `agy` launches to
+        // `--dangerously-skip-permissions` unless the caller overrides with `--mode`.
+        let dangerously_skip_permissions =
+            fence && !has_explicit_skip_permissions && (yolo || !has_explicit_mode);
 
         AgyPayloadCommand {
-            mode,
             dangerously_skip_permissions,
             extra_args: self.extra_args,
         }
@@ -583,7 +582,7 @@ mod tests {
     }
 
     #[googletest::test]
-    fn build_payload_command_uses_auto_mode_by_default_and_respects_overrides() {
+    fn build_payload_command_uses_permissive_flag_by_default_and_respects_overrides() {
         let default_fenced = AgyCommand {
             workspace_name: "ws".to_string(),
             dry_run: false,
@@ -594,8 +593,7 @@ mod tests {
             &default_fenced,
             elements_are![
                 eq("agy"),
-                eq("--mode"),
-                eq("auto"),
+                eq("--dangerously-skip-permissions"),
                 eq("--model"),
                 eq("gemini-2.5")
             ]
@@ -636,7 +634,7 @@ mod tests {
     }
 
     #[googletest::test]
-    fn build_payload_command_enables_permissive_flag_only_with_yolo_and_fence() {
+    fn build_payload_command_handles_yolo_and_fenceless_modes_correctly() {
         let fenced_yolo = AgyCommand {
             workspace_name: "ws".to_string(),
             dry_run: false,
@@ -650,6 +648,22 @@ mod tests {
                 eq("--dangerously-skip-permissions"),
                 eq("--model"),
                 eq("gemini-2.5")
+            ]
+        );
+
+        let fenced_yolo_with_explicit_mode = AgyCommand {
+            workspace_name: "ws".to_string(),
+            dry_run: false,
+            extra_args: vec!["--mode".to_string(), "plan".to_string()],
+        }
+        .build_payload_command(true, true);
+        expect_that!(
+            &fenced_yolo_with_explicit_mode,
+            elements_are![
+                eq("agy"),
+                eq("--dangerously-skip-permissions"),
+                eq("--mode"),
+                eq("plan")
             ]
         );
 

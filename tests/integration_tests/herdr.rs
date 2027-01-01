@@ -37,11 +37,11 @@ fn aiw_in_herdr_creates_workspace_tab_informs_agent_and_executes() -> TestResult
         contains_substring("pane report-agent --source aiw --agent agy --state working w1:p10")
     );
     expect_that!(&logged, contains_substring("pane run w1:p10 fence"));
-    expect_that!(&logged, contains_substring("agy --mode auto; exit"));
     expect_that!(
         &logged,
-        not(contains_substring("--dangerously-skip-permissions"))
+        contains_substring("agy --dangerously-skip-permissions; exit")
     );
+    expect_that!(&logged, not(contains_substring("--mode auto")));
     Ok(())
 }
 
